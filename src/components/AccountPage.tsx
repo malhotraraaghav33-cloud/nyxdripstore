@@ -12,7 +12,8 @@ import {
   User,
   Wallet,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { AdminDashboard } from './AdminDashboard';
 import { useDemoCustomer } from '../context/DemoCustomerContext';
 import { formatPrice } from '../data/inventory';
 import type { AccessoryCategoryId, AccountTab, PolicyTab, SavedAddress } from '../types/store';
@@ -46,7 +47,7 @@ const EMPTY_ADDR: Omit<SavedAddress, 'id'> = {
   address: '',
   city: '',
   postalCode: '',
-  country: 'United States',
+  country: 'India',
   isDefault: false,
 };
 
@@ -82,6 +83,7 @@ export function AccountPage({
   } = useDemoCustomer();
 
   // Auth form state
+  const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [authName, setAuthName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
@@ -111,7 +113,9 @@ export function AccountPage({
   // Reward wallet state
   const [walletNotice, setWalletNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const shareUrl = `https://nyxdrip.example/ref/${profile.referralCode}`;
+  const shareUrl = profile.referralCode ? `https://nyxdrip.store/ref/${profile.referralCode}` : ''; 
+
+  useEffect(() => { setEditName(profile.fullName); setEditPhone(profile.phone); }, [profile.fullName, profile.phone]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -231,6 +235,8 @@ export function AccountPage({
 
   // Wait for the persisted Supabase session to resolve before showing the login screen.
   if (isLoading) return <main className="nyx-inner-chamber min-h-[70vh] grid place-items-center text-[#ECEEF4]">Loading account…</main>;
+
+  if (isSignedIn && showAdminPanel) return <AdminDashboard onBack={() => setShowAdminPanel(false)} />;
 
   // Signed-out Login / Register Experience
   if (!isSignedIn) {
@@ -401,14 +407,17 @@ export function AccountPage({
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={() => { void signOutDemo().catch((error) => setAuthError(error instanceof Error ? error.message : 'Sign out failed.')); }}
-            className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 self-start border border-[#34363A] px-4 text-xs tracking-[0.14em] text-[#C8CDD6] uppercase transition-colors hover:border-[#C8CDD6] hover:text-[#F5F5F7] sm:self-auto"
-          >
-            <LogOut size={13} strokeWidth={1.5} />
-            <span>Sign Out</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdmin && <button type="button" onClick={() => setShowAdminPanel(true)} className="min-h-[40px] border border-[#C8CDD6]/60 px-4 text-xs tracking-[0.14em] text-[#E8E4DC] uppercase hover:border-[#F5F5F7]">Store Admin</button>}
+            <button
+              type="button"
+              onClick={() => { void signOutDemo().catch((error) => setAuthError(error instanceof Error ? error.message : 'Sign out failed.')); }}
+              className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 self-start border border-[#34363A] px-4 text-xs tracking-[0.14em] text-[#C8CDD6] uppercase transition-colors hover:border-[#C8CDD6] hover:text-[#F5F5F7] sm:self-auto"
+            >
+              <LogOut size={13} strokeWidth={1.5} />
+              <span>Sign Out</span>
+            </button>
+          </div>
         </div>
 
         {/* Account Navigation Tabs */}
@@ -521,7 +530,7 @@ export function AccountPage({
                     <dd className="text-[#F5F5F7]">{profile.memberSince}</dd>
                   </div>
                   <div className="flex justify-between py-3">
-                    <dt className="text-[#9EA5B0]">Demo Orders</dt>
+                    <dt className="text-[#9EA5B0]">Orders</dt>
                     <dd className="font-mono-archive text-[#F5F5F7] tabular-nums">
                       {orders.length}
                     </dd>
