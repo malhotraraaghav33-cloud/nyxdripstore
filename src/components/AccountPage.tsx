@@ -62,6 +62,8 @@ export function AccountPage({
 }: AccountPageProps) {
   const {
     isSignedIn,
+    isLoading,
+    isAdmin,
     profile,
     addresses,
     orders,
@@ -111,7 +113,7 @@ export function AccountPage({
 
   const shareUrl = `https://nyxdrip.example/ref/${profile.referralCode}`;
 
-  const handleAuthSubmit = (e: React.FormEvent) => {
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!authEmail.trim() || !authPassword.trim()) {
       setAuthError('Please enter your email address and password to continue.');
@@ -122,22 +124,30 @@ export function AccountPage({
       return;
     }
     setAuthError('');
-    if (authMode === 'register') {
-      registerDemo(authName, authEmail, authPhone);
-      setEditName(authName.trim());
-      setEditPhone(authPhone.trim());
-    } else {
-      signInDemo(authEmail);
+    try {
+      if (authMode === 'register') {
+        await registerDemo(authName, authEmail, authPhone, authPassword);
+        setEditName(authName.trim());
+        setEditPhone(authPhone.trim());
+      } else {
+        await signInDemo(authEmail, authPassword);
+      }
+      setAuthPassword('');
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Unable to authenticate. Please try again.');
     }
-    setAuthPassword('');
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editName.trim()) return;
-    updateProfile({ fullName: editName.trim(), phone: editPhone.trim() });
-    setProfileSaved(true);
-    window.setTimeout(() => setProfileSaved(false), 2400);
+    try {
+      await updateProfile({ fullName: editName.trim(), phone: editPhone.trim() });
+      setProfileSaved(true);
+      window.setTimeout(() => setProfileSaved(false), 2400);
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Could not save profile.');
+    }
   };
 
   const startNewAddress = () => {
@@ -163,7 +173,7 @@ export function AccountPage({
     setAddrFormOpen(true);
   };
 
-  const handleSaveAddress = (e: React.FormEvent) => {
+  const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     if (
       !addrDraft.fullName.trim() ||
@@ -175,13 +185,14 @@ export function AccountPage({
       return;
     }
     setAddrError('');
-    if (editingAddrId) {
-      updateAddress(editingAddrId, addrDraft);
-    } else {
-      addAddress(addrDraft);
+    try {
+      if (editingAddrId) await updateAddress(editingAddrId, addrDraft);
+      else await addAddress(addrDraft);
+      setAddrFormOpen(false);
+      setEditingAddrId(null);
+    } catch (error) {
+      setAddrError(error instanceof Error ? error.message : 'Could not save address.');
     }
-    setAddrFormOpen(false);
-    setEditingAddrId(null);
   };
 
   const handleCopy = (value: string, kind: 'code' | 'link') => {
@@ -217,6 +228,9 @@ export function AccountPage({
     onGoContact,
     onGoPolicies,
   };
+
+  // Wait for the persisted Supabase session to resolve before showing the login screen.
+  if (isLoading) return <main className="nyx-inner-chamber min-h-[70vh] grid place-items-center text-[#ECEEF4]">Loading account…</main>;
 
   // Signed-out Login / Register Experience
   if (!isSignedIn) {
@@ -380,7 +394,7 @@ export function AccountPage({
         <div className="mb-8 flex flex-col gap-4 border-b border-[#B8C4DA]/16 pb-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[11px] tracking-[0.22em] text-[#98A8C8] uppercase">
-              {profile.tierLabel}
+              {isAdmin ? 'Administrator' : profile.tierLabel}
             </p>
             <h1 className="font-display nyx-chrome-heading mt-1.5 text-3xl font-normal tracking-[0.06em] sm:text-4xl">
               Welcome, {profile.fullName}
@@ -389,7 +403,7 @@ export function AccountPage({
 
           <button
             type="button"
-            onClick={signOutDemo}
+            onClick={() => { void signOutDemo().catch((error) => setAuthError(error instanceof Error ? error.message : 'Sign out failed.')); }}
             className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 self-start border border-[#34363A] px-4 text-xs tracking-[0.14em] text-[#C8CDD6] uppercase transition-colors hover:border-[#C8CDD6] hover:text-[#F5F5F7] sm:self-auto"
           >
             <LogOut size={13} strokeWidth={1.5} />
@@ -714,7 +728,7 @@ export function AccountPage({
                       {!addr.isDefault && (
                         <button
                           type="button"
-                          onClick={() => setDefaultAddress(addr.id)}
+                          onClick={() => { void setDefaultAddress(addr.id).catch((error) => setAddrError(error instanceof Error ? error.message : 'Could not update default address.')); }}
                           className="cursor-pointer tracking-[0.12em] text-[#C8CDD6] uppercase hover:text-[#F5F5F7]"
                         >
                           Make Default
@@ -730,7 +744,7 @@ export function AccountPage({
                       </button>
                       <button
                         type="button"
-                        onClick={() => deleteAddress(addr.id)}
+                        onClick={() => { void deleteAddress(addr.id).catch((error) => setAddrError(error instanceof Error ? error.message : 'Could not remove address.')); }}
                         className="inline-flex cursor-pointer items-center gap-1.5 text-[#9EA5B0] hover:text-[#D18B9E]"
                       >
                         <Trash2 size={12} />
