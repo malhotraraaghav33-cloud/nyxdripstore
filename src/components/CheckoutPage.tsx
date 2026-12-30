@@ -129,8 +129,8 @@ export function CheckoutPage({
       setErrorMsg('Please complete all required delivery details to review your payment selection.');
       return;
     }
-    const normalizedPhone = phone.replace(/[\\s()-]/g, '');
-    if (!/^\\+?[0-9]{10,15}$/.test(normalizedPhone)) {
+    const normalizedPhone = phone.replace(/[\s()-]/g, '');
+    if (!/^\+?[0-9]{10,15}$/.test(normalizedPhone)) {
       setReviewReady(false);
       setErrorMsg('Enter a valid phone number (10–15 digits, with optional country code).');
       return;
