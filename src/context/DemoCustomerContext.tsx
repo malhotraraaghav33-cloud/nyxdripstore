@@ -1,358 +1,68 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
-import { SAMPLE_PRODUCTS } from '../data/inventory';
-import type {
-  CustomerProfile,
-  DemoOrderReceipt,
-  RewardLedgerEntry,
-  SavedAddress,
-} from '../types/store';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { supabase } from '../lib/supabase';
+import type { CustomerProfile, DemoOrderReceipt, RewardLedgerEntry, SavedAddress } from '../types/store';
 
-/**
- * Temporary frontend-only demonstration state for customer account UI.
- * Nothing here authenticates with a server or persists to a database.
- */
-
-const INITIAL_ADDRESSES: SavedAddress[] = [
-  {
-    id: 'addr-demo-1',
-    label: 'Home Studio',
-    fullName: 'Kieran Vale',
-    phone: '+1 212 555 0184',
-    address: '412 Mercer St, Apt 4B',
-    city: 'New York',
-    postalCode: '10012',
-    country: 'United States',
-    isDefault: true,
-  },
-  {
-    id: 'addr-demo-2',
-    label: 'Design Office',
-    fullName: 'Kieran Vale',
-    phone: '+1 212 555 0149',
-    address: '88 Crosby St, Floor 3',
-    city: 'New York',
-    postalCode: '10012',
-    country: 'United States',
-    isDefault: false,
-  },
-];
-
-const INITIAL_ORDERS: DemoOrderReceipt[] = [
-  {
-    orderRef: 'NYX-1842',
-    placedAt: 'December 18, 2026',
-    status: 'In Transit',
-    trackingNumber: 'NYX-TRK-902481',
-    fullName: 'Kieran Vale',
-    email: 'member@nyxdripstore.com',
-    phone: '+1 212 555 0184',
-    address: '412 Mercer St, Apt 4B',
-    city: 'New York',
-    postalCode: '10012',
-    country: 'United States',
-    paymentMethod: 'credit-card',
-    shippingTier: 'express',
-    couponCode: 'NYX10',
-    subtotal: SAMPLE_PRODUCTS[0].price,
-    couponDiscount: Math.round(SAMPLE_PRODUCTS[0].price * 0.1),
-    referralDiscount: 0,
-    shipping: 65,
-    total: SAMPLE_PRODUCTS[0].price - Math.round(SAMPLE_PRODUCTS[0].price * 0.1) + 65,
-    trackingSteps: [
-      { label: 'Order Placed (Demo)', date: 'Dec 18 · 14:22', completed: true },
-      { label: 'Atelier Inspection', date: 'Dec 19 · 09:40', completed: true },
-      { label: 'Dispatched via Courier', date: 'Dec 20 · 18:05', completed: true },
-      { label: 'In Transit to Hub', date: 'Dec 22 · Current', completed: false, current: true },
-      { label: 'Out for Delivery', date: 'Estimated Dec 29', completed: false },
-    ],
-    items: [
-      {
-        productId: SAMPLE_PRODUCTS[0].id,
-        name: SAMPLE_PRODUCTS[0].name,
-        sku: SAMPLE_PRODUCTS[0].sku,
-        variant: SAMPLE_PRODUCTS[0].variants[1] || SAMPLE_PRODUCTS[0].variants[0],
-        quantity: 1,
-        unitPrice: SAMPLE_PRODUCTS[0].price,
-        lineTotal: SAMPLE_PRODUCTS[0].price,
-        image: SAMPLE_PRODUCTS[0].image,
-      },
-    ],
-  },
-  {
-    orderRef: 'NYX-1619',
-    placedAt: 'November 29, 2026',
-    status: 'Delivered',
-    trackingNumber: 'NYX-TRK-881204',
-    fullName: 'Kieran Vale',
-    email: 'member@nyxdripstore.com',
-    phone: '+1 212 555 0184',
-    address: '412 Mercer St, Apt 4B',
-    city: 'New York',
-    postalCode: '10012',
-    country: 'United States',
-    paymentMethod: 'upi',
-    shippingTier: 'standard',
-    subtotal: SAMPLE_PRODUCTS[3].price,
-    couponDiscount: 0,
-    referralDiscount: 25,
-    shipping: 35,
-    total: SAMPLE_PRODUCTS[3].price - 25 + 35,
-    trackingSteps: [
-      { label: 'Order Placed (Demo)', date: 'Nov 29 · 11:10', completed: true },
-      { label: 'Atelier Inspection', date: 'Nov 30 · 10:15', completed: true },
-      { label: 'Dispatched via Courier', date: 'Dec 01 · 16:45', completed: true },
-      { label: 'Arrived at Local Hub', date: 'Dec 03 · 08:20', completed: true },
-      { label: 'Delivered', date: 'Dec 04 · 13:52', completed: true },
-    ],
-    items: [
-      {
-        productId: SAMPLE_PRODUCTS[3].id,
-        name: SAMPLE_PRODUCTS[3].name,
-        sku: SAMPLE_PRODUCTS[3].sku,
-        variant: SAMPLE_PRODUCTS[3].variants[2] || SAMPLE_PRODUCTS[3].variants[0],
-        quantity: 1,
-        unitPrice: SAMPLE_PRODUCTS[3].price,
-        lineTotal: SAMPLE_PRODUCTS[3].price,
-        image: SAMPLE_PRODUCTS[3].image,
-      },
-    ],
-  },
-];
-
-const INITIAL_LEDGER: RewardLedgerEntry[] = [
-  {
-    id: 'rw-1',
-    title: 'Sample Referral Credit — Friend First Order',
-    date: 'Dec 12, 2026',
-    amount: 45,
-    type: 'credit',
-  },
-  {
-    id: 'rw-2',
-    title: 'Sign-Up Welcome Bonus',
-    date: 'Nov 20, 2026',
-    amount: 25,
-    type: 'credit',
-  },
-  {
-    id: 'rw-3',
-    title: 'Sample Order Redemption — NYX-1619',
-    date: 'Nov 29, 2026',
-    amount: -15,
-    type: 'debit',
-  },
-];
-
-interface DemoCustomerContextValue {
-  isSignedIn: boolean;
-  profile: CustomerProfile;
-  addresses: SavedAddress[];
-  orders: DemoOrderReceipt[];
-  rewardBalance: number;
-  rewardLedger: RewardLedgerEntry[];
-  referralCount: number;
-  newsletterEmail: string | null;
-  signInDemo: (email: string, fullName?: string) => void;
-  registerDemo: (fullName: string, email: string, phone?: string) => void;
-  signOutDemo: () => void;
-  updateProfile: (updates: Partial<Pick<CustomerProfile, 'fullName' | 'phone'>>) => void;
-  addAddress: (address: Omit<SavedAddress, 'id'>) => void;
-  updateAddress: (id: string, address: Omit<SavedAddress, 'id'>) => void;
-  deleteAddress: (id: string) => void;
-  setDefaultAddress: (id: string) => void;
+interface CustomerContextValue {
+  isSignedIn: boolean; isLoading: boolean; isAdmin: boolean; profile: CustomerProfile;
+  addresses: SavedAddress[]; orders: DemoOrderReceipt[]; rewardBalance: number; rewardLedger: RewardLedgerEntry[];
+  referralCount: number; newsletterEmail: string | null;
+  signInDemo: (email: string, password: string) => Promise<void>;
+  registerDemo: (fullName: string, email: string, phone: string, password: string) => Promise<void>;
+  signOutDemo: () => Promise<void>;
+  updateProfile: (updates: Partial<Pick<CustomerProfile, 'fullName' | 'phone'>>) => Promise<void>;
+  addAddress: (address: Omit<SavedAddress, 'id'>) => Promise<void>;
+  updateAddress: (id: string, address: Omit<SavedAddress, 'id'>) => Promise<void>;
+  deleteAddress: (id: string) => Promise<void>; setDefaultAddress: (id: string) => Promise<void>;
   recordDemoOrder: (order: DemoOrderReceipt) => void;
   redeemSampleReward: (amount: number, label: string) => { ok: boolean; message: string };
   subscribeNewsletter: (email: string) => void;
 }
-
-const DemoCustomerContext = createContext<DemoCustomerContextValue | null>(null);
-
+const emptyProfile: CustomerProfile = { fullName: '', email: '', phone: '', memberSince: '', tierLabel: 'Member', referralCode: '' };
+const CustomerContext = createContext<CustomerContextValue | null>(null);
+function toAddress(row: any): SavedAddress {
+  return { id: row.id, label: row.label || 'Address', fullName: row.full_name, phone: row.phone, address: [row.address_line1,row.address_line2].filter(Boolean).join(', '), city: row.city, postalCode: row.postal_code, country: row.country || 'India', isDefault: !!row.is_default };
+}
+function fromAddress(a: Omit<SavedAddress,'id'>) {
+  return { label:a.label,full_name:a.fullName,phone:a.phone,address_line1:a.address,city:a.city,postal_code:a.postalCode,country:a.country||'India',is_default:a.isDefault };
+}
 export function DemoCustomerProvider({ children }: { children: ReactNode }) {
-  const [isSignedIn, setIsSignedIn] = useState(false);
-  const [profile, setProfile] = useState<CustomerProfile>({
-    fullName: 'NYXDRIP Member',
-    email: '',
-    phone: '',
-    memberSince: 'November 2026',
-    tierLabel: 'Member',
-    referralCode: 'REF-NYX25',
-  });
-  const [addresses, setAddresses] = useState<SavedAddress[]>(INITIAL_ADDRESSES);
-  const [orders, setOrders] = useState<DemoOrderReceipt[]>(INITIAL_ORDERS);
-  const [rewardLedger, setRewardLedger] = useState<RewardLedgerEntry[]>(INITIAL_LEDGER);
-  const [referralCount] = useState(3);
-  const [newsletterEmail, setNewsletterEmail] = useState<string | null>(null);
-
-  const rewardBalance = useMemo(
-    () => rewardLedger.reduce((sum, entry) => sum + entry.amount, 0),
-    [rewardLedger],
-  );
-
-  const signInDemo = useCallback((email: string, fullName?: string) => {
-    const cleanEmail = email.trim();
-    setProfile((prev) => ({
-      ...prev,
-      email: cleanEmail || prev.email,
-      fullName: fullName?.trim() || (cleanEmail ? cleanEmail.split('@')[0] : prev.fullName),
+  const [user,setUser]=useState<User|null>(null); const [isLoading,setIsLoading]=useState(true);
+  const [profile,setProfile]=useState<CustomerProfile>(emptyProfile); const [addresses,setAddresses]=useState<SavedAddress[]>([]);
+  const [orders,setOrders]=useState<DemoOrderReceipt[]>([]); const [newsletterEmail,setNewsletterEmail]=useState<string|null>(null);
+  const isAdmin=user?.app_metadata?.role==='admin';
+  const loadAccount=useCallback(async(activeUser:User)=>{
+    const [pr,ar,or]=await Promise.all([
+      supabase.from('profiles').select('full_name,phone,created_at').eq('id',activeUser.id).maybeSingle(),
+      supabase.from('addresses').select('*').eq('user_id',activeUser.id).order('is_default',{ascending:false}).order('created_at',{ascending:false}),
+      supabase.from('orders').select('id,order_number,status,payment_method,subtotal,shipping_fee,total,shipping_address,created_at,order_items(product_name,product_image,unit_price,quantity,line_total)').eq('user_id',activeUser.id).order('created_at',{ascending:false}),
+    ]);
+    const row=pr.data; const name=row?.full_name||String(activeUser.user_metadata?.full_name||activeUser.email?.split('@')[0]||'NYXDRIP Member');
+    setProfile({fullName:name,email:activeUser.email||'',phone:row?.phone||String(activeUser.user_metadata?.phone||''),memberSince:row?.created_at?new Date(row.created_at).toLocaleDateString('en-IN',{month:'long',year:'numeric'}):'',tierLabel:'Member',referralCode:''});
+    setAddresses((ar.data||[]).map(toAddress));
+    setOrders((or.data||[]).map((o:any)=>{
+      const a=o.shipping_address||{}; const st=String(o.status||'pending');
+      const status:DemoOrderReceipt['status']=st==='delivered'?'Delivered':st==='shipped'?'In Transit':'Preparing Shipment';
+      return {orderRef:o.order_number,placedAt:new Date(o.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'}),status,trackingNumber:'',fullName:a.full_name||name,email:activeUser.email||'',phone:a.phone||'',address:a.address_line1||'',city:a.city||'',postalCode:a.postal_code||'',country:a.country||'India',paymentMethod:o.payment_method==='card'?'credit-card':'upi',shippingTier:'standard',subtotal:Number(o.subtotal),couponDiscount:0,referralDiscount:0,shipping:Number(o.shipping_fee),total:Number(o.total),trackingSteps:[{label:'Order placed',date:new Date(o.created_at).toLocaleDateString('en-IN'),completed:true}],items:(o.order_items||[]).map((it:any)=>({productId:'',name:it.product_name,sku:'',variant:'One Size',quantity:it.quantity,unitPrice:Number(it.unit_price),lineTotal:Number(it.line_total),image:it.product_image||''}))};
     }));
-    setIsSignedIn(true);
-  }, []);
-
-  const registerDemo = useCallback((fullName: string, email: string, phone = '') => {
-    const cleanName = fullName.trim() || 'New Member';
-    const cleanEmail = email.trim();
-    const shortTag = cleanName
-      .replace(/[^a-zA-Z0-9]/g, '')
-      .slice(0, 4)
-      .toUpperCase() || 'NYX';
-    setProfile({
-      fullName: cleanName,
-      email: cleanEmail,
-      phone: phone.trim(),
-      memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-      tierLabel: 'Member',
-      referralCode: `REF-${shortTag}25`,
-    });
-    setIsSignedIn(true);
-  }, []);
-
-  const signOutDemo = useCallback(() => {
-    setIsSignedIn(false);
-  }, []);
-
-  const updateProfile = useCallback(
-    (updates: Partial<Pick<CustomerProfile, 'fullName' | 'phone'>>) => {
-      setProfile((prev) => ({
-        ...prev,
-        ...updates,
-      }));
-    },
-    [],
-  );
-
-  const addAddress = useCallback((address: Omit<SavedAddress, 'id'>) => {
-    const newId = `addr-${Date.now()}`;
-    setAddresses((prev) => {
-      const normalized = address.isDefault ? prev.map((a) => ({ ...a, isDefault: false })) : prev;
-      return [{ ...address, id: newId }, ...normalized];
-    });
-  }, []);
-
-  const updateAddress = useCallback((id: string, address: Omit<SavedAddress, 'id'>) => {
-    setAddresses((prev) =>
-      prev.map((item) => {
-        if (item.id === id) return { ...address, id };
-        if (address.isDefault) return { ...item, isDefault: false };
-        return item;
-      }),
-    );
-  }, []);
-
-  const deleteAddress = useCallback((id: string) => {
-    setAddresses((prev) => {
-      const remaining = prev.filter((item) => item.id !== id);
-      if (remaining.length > 0 && !remaining.some((a) => a.isDefault)) {
-        remaining[0] = { ...remaining[0], isDefault: true };
-      }
-      return remaining;
-    });
-  }, []);
-
-  const setDefaultAddress = useCallback((id: string) => {
-    setAddresses((prev) => prev.map((item) => ({ ...item, isDefault: item.id === id })));
-  }, []);
-
-  const recordDemoOrder = useCallback((order: DemoOrderReceipt) => {
-    setOrders((prev) => [order, ...prev]);
-  }, []);
-
-  const redeemSampleReward = useCallback(
-    (amount: number, label: string) => {
-      const current = rewardLedger.reduce((sum, entry) => sum + entry.amount, 0);
-      if (amount > current) {
-        return { ok: false, message: 'Insufficient wallet balance for this voucher.' };
-      }
-      const entry: RewardLedgerEntry = {
-        id: `rw-${Date.now()}`,
-        title: label,
-        date: new Date().toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        }),
-        amount: -amount,
-        type: 'debit',
-      };
-      setRewardLedger((prev) => [entry, ...prev]);
-      return {
-        ok: true,
-        message: 'Voucher generated. Use code NYX10 at bag or checkout.',
-      };
-    },
-    [rewardLedger],
-  );
-
-  const subscribeNewsletter = useCallback((email: string) => {
-    setNewsletterEmail(email.trim());
-  }, []);
-
-  const value = useMemo<DemoCustomerContextValue>(
-    () => ({
-      isSignedIn,
-      profile,
-      addresses,
-      orders,
-      rewardBalance,
-      rewardLedger,
-      referralCount,
-      newsletterEmail,
-      signInDemo,
-      registerDemo,
-      signOutDemo,
-      updateProfile,
-      addAddress,
-      updateAddress,
-      deleteAddress,
-      setDefaultAddress,
-      recordDemoOrder,
-      redeemSampleReward,
-      subscribeNewsletter,
-    }),
-    [
-      isSignedIn,
-      profile,
-      addresses,
-      orders,
-      rewardBalance,
-      rewardLedger,
-      referralCount,
-      newsletterEmail,
-      signInDemo,
-      registerDemo,
-      signOutDemo,
-      updateProfile,
-      addAddress,
-      updateAddress,
-      deleteAddress,
-      setDefaultAddress,
-      recordDemoOrder,
-      redeemSampleReward,
-      subscribeNewsletter,
-    ],
-  );
-
-  return <DemoCustomerContext.Provider value={value}>{children}</DemoCustomerContext.Provider>;
+  },[]);
+  useEffect(()=>{
+    let alive=true;
+    supabase.auth.getSession().then(async({data})=>{if(!alive)return;const next=data.session?.user||null;setUser(next);if(next)await loadAccount(next);if(alive)setIsLoading(false);});
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{const next=session?.user||null;setUser(next);if(next)queueMicrotask(()=>void loadAccount(next));else{setProfile(emptyProfile);setAddresses([]);setOrders([]);}});
+    return()=>{alive=false;subscription.unsubscribe();};
+  },[loadAccount]);
+  const signInDemo=useCallback(async(email:string,password:string)=>{const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});if(error)throw error;},[]);
+  const registerDemo=useCallback(async(fullName:string,email:string,phone:string,password:string)=>{const {data,error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{full_name:fullName.trim(),phone:phone.trim()}}});if(error)throw error;if(data.user&&!data.session)throw new Error('Account created. Verify your email, then sign in.');},[]);
+  const signOutDemo=useCallback(async()=>{const {error}=await supabase.auth.signOut();if(error)throw error;},[]);
+  const updateProfile=useCallback(async(updates:Partial<Pick<CustomerProfile,'fullName'|'phone'>>)=>{if(!user)throw new Error('Please sign in first.');const {error}=await supabase.from('profiles').upsert({id:user.id,full_name:updates.fullName??profile.fullName,phone:updates.phone??profile.phone,updated_at:new Date().toISOString()});if(error)throw error;setProfile(p=>({...p,...updates}));},[user,profile]);
+  const addAddress=useCallback(async(a:Omit<SavedAddress,'id'>)=>{if(!user)throw new Error('Please sign in first.');if(a.isDefault){const {error}=await supabase.from('addresses').update({is_default:false}).eq('user_id',user.id);if(error)throw error;}const {data,error}=await supabase.from('addresses').insert({...fromAddress(a),user_id:user.id}).select('*').single();if(error)throw error;setAddresses(p=>[toAddress(data),...p.map(x=>a.isDefault?{...x,isDefault:false}:x)]);},[user]);
+  const updateAddress=useCallback(async(id:string,a:Omit<SavedAddress,'id'>)=>{if(!user)throw new Error('Please sign in first.');if(a.isDefault){const {error}=await supabase.from('addresses').update({is_default:false}).eq('user_id',user.id);if(error)throw error;}const {data,error}=await supabase.from('addresses').update(fromAddress(a)).eq('id',id).eq('user_id',user.id).select('*').single();if(error)throw error;setAddresses(p=>p.map(x=>x.id===id?toAddress(data):a.isDefault?{...x,isDefault:false}:x));},[user]);
+  const deleteAddress=useCallback(async(id:string)=>{if(!user)throw new Error('Please sign in first.');const {error}=await supabase.from('addresses').delete().eq('id',id).eq('user_id',user.id);if(error)throw error;setAddresses(p=>p.filter(x=>x.id!==id));},[user]);
+  const setDefaultAddress=useCallback(async(id:string)=>{if(!user)throw new Error('Please sign in first.');const {error:clearErr}=await supabase.from('addresses').update({is_default:false}).eq('user_id',user.id);if(clearErr)throw clearErr;const {error}=await supabase.from('addresses').update({is_default:true}).eq('id',id).eq('user_id',user.id);if(error)throw error;setAddresses(p=>p.map(x=>({...x,isDefault:x.id===id})));},[user]);
+  const redeemSampleReward=useCallback(()=>({ok:false,message:'Reward wallet is not enabled yet.'}),[]);
+  const subscribeNewsletter=useCallback((email:string)=>setNewsletterEmail(email.trim()),[]);
+  const value=useMemo<CustomerContextValue>(()=>({isSignedIn:!!user,isLoading,isAdmin,profile,addresses,orders,rewardBalance:0,rewardLedger:[],referralCount:0,newsletterEmail,signInDemo,registerDemo,signOutDemo,updateProfile,addAddress,updateAddress,deleteAddress,setDefaultAddress,recordDemoOrder:()=>{},redeemSampleReward,subscribeNewsletter}),[user,isLoading,isAdmin,profile,addresses,orders,newsletterEmail,signInDemo,registerDemo,signOutDemo,updateProfile,addAddress,updateAddress,deleteAddress,setDefaultAddress,redeemSampleReward,subscribeNewsletter]);
+  return <CustomerContext.Provider value={value}>{children}</CustomerContext.Provider>;
 }
-
-export function useDemoCustomer(): DemoCustomerContextValue {
-  const ctx = useContext(DemoCustomerContext);
-  if (!ctx) throw new Error('useDemoCustomer must be used within DemoCustomerProvider');
-  return ctx;
-}
+export function useDemoCustomer():CustomerContextValue{const ctx=useContext(CustomerContext);if(!ctx)throw new Error('useDemoCustomer must be used within DemoCustomerProvider');return ctx;}
