@@ -15,6 +15,7 @@ import { SearchOverlay } from './components/SearchOverlay';
 import { CartProvider, useCart } from './context/CartContext';
 import { DemoCustomerProvider } from './context/DemoCustomerContext';
 import { SAMPLE_PRODUCTS } from './data/inventory';
+import { supabase } from './lib/supabase';
 import type {
   AccessoryCategoryId,
   AccountTab,
@@ -190,6 +191,7 @@ function parseHashRoute(): {
 
 function Storefront() {
   const [loaded, setLoaded] = useState(false);
+  const [products, setProducts] = useState<Product[]>(SAMPLE_PRODUCTS);
   const initialRoute = parseHashRoute();
   const [route, setRoute] = useState<{ view: AppView; product: Product | null }>({
     view: initialRoute.view,
@@ -201,6 +203,53 @@ function Storefront() {
   const [policyTab, setPolicyTab] = useState<PolicyTab>(initialRoute.policyTab);
   const [searchOpen, setSearchOpen] = useState(false);
   const [portalFlash, setPortalFlash] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadProducts = async () => {
+      const { data, error } = await supabase
+        .from('products')
+        .select('*, categories!products_category_id_fkey(slug)')
+        .eq('is_active', true)
+        .order('created_at', { ascending: true });
+      if (error || !data || !active) return;
+      const liveProducts: Product[] = data.map((row: any, index: number) => {
+        const local = SAMPLE_PRODUCTS.find((item) => item.slug === row.slug);
+        const category = local?.category || (row.categories?.slug as Product['category']) || 'other-accessories';
+        const gallery = local?.gallery || [];
+        const image = row.images?.[0] || local?.image || '';
+        return {
+          id: local?.id || row.id,
+          slug: row.slug,
+          sku: row.sku || local?.sku || '',
+          name: row.name,
+          subtitle: local?.subtitle || '',
+          category,
+          price: Number(row.price),
+          originalPrice: row.compare_at_price == null ? local?.originalPrice : Number(row.compare_at_price),
+          currency: 'INR',
+          sampleStock: Number(row.stock_quantity || 0),
+          isFeatured: !!row.is_featured,
+          isBestSeller: !!row.is_best_seller,
+          isNewArrival: local?.isNewArrival || false,
+          releaseOrder: local?.releaseOrder || index + 1,
+          image,
+          thumbnail: local?.thumbnail || image,
+          imagePosition: local?.imagePosition || '50% 50%',
+          gallery: gallery.length ? gallery : [{ id: 'front', label: row.name, image, thumbnail: image, fullImage: image, surface: 'dark', fit: 'contain' }],
+          variants: local?.variants || ['One Size'],
+          description: row.description || local?.description || row.name,
+          materials: local?.materials || [],
+          care: local?.care || 'Keep dry and wipe gently with a soft cloth.',
+          origin: local?.origin || 'NYXDRIPSTORE Collection',
+          sampleLabel: local?.sampleLabel || 'Collection',
+        };
+      });
+      setProducts(liveProducts);
+    };
+    void loadProducts();
+    return () => { active = false; };
+  }, []);
 
   const handleLoadComplete = useCallback(() => {
     setLoaded(true);
@@ -293,9 +342,10 @@ function Storefront() {
 
   const handleSelectProduct = useCallback(
     (product: Product) => {
-      navigate('product', `#product/${product.slug}`, product);
+      const liveProduct = products.find((item) => item.slug === product.slug) || product;
+      navigate('product', `#product/${liveProduct.slug}`, liveProduct);
     },
-    [navigate],
+    [navigate, products],
   );
 
   const handleGoCart = useCallback(() => navigate('cart', '#cart'), [navigate]);
@@ -390,7 +440,7 @@ function Storefront() {
             style={{ transformOrigin: '50% 24%' }}
           >
             <CataloguePage
-              products={SAMPLE_PRODUCTS}
+              products={products}
               activeCategory={activeCategory}
               activeCollection={activeCollection}
               onCategoryChange={handleCategoryChange}
@@ -560,7 +610,7 @@ function Storefront() {
 
       <SearchOverlay
         open={searchOpen}
-        products={SAMPLE_PRODUCTS}
+        products={products}
         onClose={() => setSearchOpen(false)}
         onSelectProduct={handleSelectProduct}
         onSelectCategory={(cat) => handleGoCatalogue(cat)}
