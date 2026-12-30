@@ -314,6 +314,8 @@ export function AccountPage({
                 </button>
               </div>
 
+              <p className="mt-3 text-xs leading-relaxed text-[#9EA5B0]">{authMode === 'login' ? 'New to NYXDRIP? Register first to create your account.' : 'Already registered? Switch to Sign In.'}</p>
+
               <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
                 {authMode === 'register' && (
                   <label className="block">
