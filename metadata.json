@@ -1,0 +1,6 @@
+{
+  "name": "NYXDRIPSTORE",
+  "description": "Luxury gothic streetwear and handcrafted 925 sterling silver accessories. Beyond the Ordinary.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

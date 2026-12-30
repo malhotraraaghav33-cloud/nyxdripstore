@@ -1,0 +1,946 @@
+@import "tailwindcss";
+
+@theme {
+  --color-obsidian: #090909;
+  --color-graphite: #19191b;
+  --color-gunmetal: #34363a;
+  --color-chrome: #bfc2c7;
+  --color-antique: #898b91;
+  --color-bone: #e8e4dc;
+  --color-burgundy: #461c28;
+  --color-burgundy-bright: #752f42;
+
+  --font-display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #090909;
+    color: #e8e4dc;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    overflow-x: clip;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #090909;
+    color: #e8e4dc;
+    overflow-x: clip;
+    min-height: 100svh;
+    font-feature-settings: "kern" 1, "liga" 1;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    font-feature-settings: "kern" 1, "liga" 1, "dlig" 0;
+  }
+
+  .font-editorial-italic {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 400;
+  }
+
+  .font-mono-archive {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #090909;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #34363a;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #bfc2c7;
+  }
+
+  :focus-visible {
+    outline: 1px solid #bfc2c7;
+    outline-offset: 2px;
+  }
+}
+
+/* Layered obsidian & brushed-silver chiaroscuro canvas — depth without neon */
+.gothic-chamber {
+  background-color: #090909;
+  background-image:
+    radial-gradient(ellipse 68% 52% at 50% 34%, rgba(191, 194, 199, 0.085) 0%, transparent 62%),
+    radial-gradient(ellipse 46% 38% at 78% 72%, rgba(70, 28, 40, 0.16) 0%, transparent 64%),
+    radial-gradient(ellipse 48% 36% at 16% 68%, rgba(52, 54, 58, 0.22) 0%, transparent 65%),
+    linear-gradient(180deg, #090909 0%, #101012 48%, #141416 100%);
+}
+
+/* Elevated exhibition stone surface for alternating sections */
+.gothic-stone-surface {
+  background-color: #111113;
+  background-image:
+    radial-gradient(ellipse 70% 50% at 22% 18%, rgba(191, 194, 199, 0.06) 0%, transparent 60%),
+    radial-gradient(ellipse 55% 45% at 82% 84%, rgba(70, 28, 40, 0.18) 0%, transparent 62%),
+    linear-gradient(180deg, #0d0d0f 0%, #19191b 52%, #0c0c0e 100%);
+}
+
+/* Subtle fine architectural grid texture */
+.arch-grid {
+  background-image:
+    linear-gradient(rgba(191, 194, 199, 0.032) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(191, 194, 199, 0.032) 1px, transparent 1px);
+  background-size: 72px 72px;
+}
+
+/* Analog film grain overlay */
+.film-grain {
+  background-image: radial-gradient(rgba(232, 228, 220, 0.038) 0.55px, transparent 0.55px);
+  background-size: 3px 3px;
+}
+
+/* Brushed chrome metallic hairline */
+.chrome-rule {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(137, 139, 145, 0.25) 18%,
+    rgba(191, 194, 199, 0.72) 50%,
+    rgba(137, 139, 145, 0.25) 82%,
+    transparent 100%
+  );
+}
+
+/* Perspective wrapper for the signature interactive 3D Product Wheel */
+.wheel-stage-3d {
+  perspective: 1400px;
+  perspective-origin: 50% 44%;
+}
+
+.wheel-ring-3d {
+  transform-style: preserve-3d;
+}
+
+.wheel-card-3d {
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+/* Hide scrollbars cleanly */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Monochrome chrome light-sweep utilities (Hero, Loader & Zoom Transition) */
+@keyframes chrome-text-sweep {
+  0% {
+    background-position: 180% 50%;
+  }
+  100% {
+    background-position: -80% 50%;
+  }
+}
+
+@keyframes chrome-ray-drift {
+  0%,
+  100% {
+    opacity: 0.22;
+    transform: translate3d(-3%, 0, 0) rotate(-14deg) scaleX(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: translate3d(3%, -2%, 0) rotate(-11deg) scaleX(1.08);
+  }
+}
+
+@keyframes chrome-ray-drift-alt {
+  0%,
+  100% {
+    opacity: 0.14;
+    transform: translate3d(2%, 1%, 0) rotate(16deg) scaleX(1.04);
+  }
+  50% {
+    opacity: 0.34;
+    transform: translate3d(-3%, -1%, 0) rotate(13deg) scaleX(0.96);
+  }
+}
+
+@keyframes chrome-button-glint {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+.chrome-wordmark {
+  background: linear-gradient(
+    112deg,
+    #242424 0%,
+    #7f7f7f 18%,
+    #e8e8e8 34%,
+    #f5f5f5 44%,
+    #c0c0c0 54%,
+    #242424 72%,
+    #8e8e8e 88%,
+    #e8e8e8 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: chrome-text-sweep 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.chrome-ray-a {
+  animation: chrome-ray-drift 11s ease-in-out infinite;
+}
+
+.chrome-ray-b {
+  animation: chrome-ray-drift-alt 14s ease-in-out infinite;
+}
+
+.chrome-btn-sheen {
+  transform: translateX(-140%) skewX(-22deg);
+}
+
+.group:hover .chrome-btn-sheen {
+  animation: chrome-button-glint 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Luxury liquid-chrome finish for hero NYXDRIP wordmark — synced visually with the 3D emblem */
+@keyframes nyx-wordmark-sheen {
+  0%,
+  18% {
+    background-position: 140% 50%;
+  }
+  65%,
+  100% {
+    background-position: -60% 50%;
+  }
+}
+
+.nyx-luxury-wordmark {
+  background: linear-gradient(
+    108deg,
+    #8f959f 0%,
+    #cfd4dc 18%,
+    #f6f7f9 34%,
+    #ffffff 42%,
+    #b6bcc6 56%,
+    #dce0e7 74%,
+    #8c929c 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: nyx-wordmark-sheen 9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Minimal futuristic shopping bag micro-motion */
+.nyx-bag-handle {
+  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: center bottom;
+}
+
+.nyx-bag-glint {
+  transition:
+    opacity 0.32s ease,
+    transform 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: center center;
+}
+
+.group:hover .nyx-bag-handle,
+.group:focus-visible .nyx-bag-handle {
+  transform: translateY(-1.25px);
+}
+
+.group:hover .nyx-bag-glint,
+.group:focus-visible .nyx-bag-glint {
+  opacity: 1;
+  transform: scale(1.22);
+}
+
+/* Chromora-inspired three-arrow sequential drift */
+@keyframes nyx-arrow-idle {
+  0%,
+  100% {
+    opacity: 0.42;
+    transform: translate3d(0, 0, 0);
+  }
+  42% {
+    opacity: 1;
+    transform: translate3d(4px, 0, 0);
+  }
+}
+
+.nyx-arrow-1,
+.nyx-arrow-2,
+.nyx-arrow-3 {
+  animation: nyx-arrow-idle 2.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  transition:
+    transform 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.26s ease,
+    color 0.26s ease;
+  will-change: transform, opacity;
+}
+
+.nyx-arrow-1 {
+  animation-delay: 0s;
+}
+.nyx-arrow-2 {
+  animation-delay: 0.18s;
+  transition-delay: 0.04s;
+}
+.nyx-arrow-3 {
+  animation-delay: 0.36s;
+  transition-delay: 0.08s;
+}
+
+.group:hover .nyx-arrow-1,
+.group:hover .nyx-arrow-2,
+.group:hover .nyx-arrow-3,
+.group:focus-visible .nyx-arrow-1,
+.group:focus-visible .nyx-arrow-2,
+.group:focus-visible .nyx-arrow-3 {
+  animation: none;
+  opacity: 1;
+  color: #ffffff;
+  transform: translate3d(6px, 0, 0);
+}
+
+.group:hover .nyx-arrow-1,
+.group:focus-visible .nyx-arrow-1 {
+  opacity: 0.62;
+}
+.group:hover .nyx-arrow-2,
+.group:focus-visible .nyx-arrow-2 {
+  opacity: 0.86;
+}
+
+/* Hero SHOP NOW metallic silver/chrome frame & sheen */
+.nyx-shop-cta {
+  background-image: linear-gradient(
+    180deg,
+    rgba(242, 245, 250, 0.14) 0%,
+    rgba(26, 29, 36, 0.82) 52%,
+    rgba(16, 18, 23, 0.92) 100%
+  );
+  border: 1px solid rgba(232, 236, 244, 0.44);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.42),
+    0 0 22px rgba(224, 230, 242, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    inset 0 -1px 0 rgba(164, 172, 188, 0.18);
+  transition:
+    border-color 0.32s ease,
+    box-shadow 0.32s ease,
+    color 0.28s ease;
+}
+
+.nyx-shop-cta:hover,
+.nyx-shop-cta:focus-visible {
+  border-color: rgba(250, 252, 255, 0.84);
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.5),
+    0 0 30px rgba(236, 241, 250, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    inset 0 -1px 0 rgba(208, 214, 226, 0.28);
+}
+
+@keyframes nyx-cta-sheen {
+  0% {
+    transform: translate3d(-135%, 0, 0) skewX(-22deg);
+  }
+  28%,
+  100% {
+    transform: translate3d(235%, 0, 0) skewX(-22deg);
+  }
+}
+
+.nyx-shop-cta-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 100%
+  );
+  animation: nyx-cta-sheen 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+/* Highlighted chrome/silver social icon tile (Instagram & WhatsApp) */
+.nyx-social-tile {
+  background-image: linear-gradient(
+    145deg,
+    rgba(244, 247, 252, 0.22) 0%,
+    rgba(36, 40, 50, 0.9) 52%,
+    rgba(196, 204, 218, 0.16) 100%
+  );
+  border: 1px solid rgba(228, 234, 244, 0.46);
+  box-shadow:
+    0 0 18px rgba(222, 228, 240, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.52),
+    inset 0 -1px 0 rgba(160, 168, 184, 0.2);
+  transition:
+    transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.28s ease,
+    box-shadow 0.28s ease,
+    color 0.24s ease;
+}
+
+.nyx-social-tile:hover,
+.group:hover .nyx-social-tile,
+.nyx-social-tile:focus-visible {
+  transform: scale(1.08);
+  border-color: rgba(252, 253, 255, 0.85);
+  box-shadow:
+    0 0 26px rgba(238, 243, 252, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    inset 0 -1px 0 rgba(212, 218, 230, 0.34);
+  color: #ffffff;
+}
+
+.nyx-social-tile:active {
+  transform: scale(0.96);
+}
+
+/* Subtle anamorphic slow dolly & pan for gothic manifesto editorial film */
+@keyframes nyx-cinema-pan {
+  0%,
+  100% {
+    transform: scale(1.02) translate3d(0%, 0%, 0);
+  }
+  50% {
+    transform: scale(1.09) translate3d(-1.4%, -0.8%, 0);
+  }
+}
+
+.nyx-cinema-pan {
+  animation: nyx-cinema-pan 26s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Graceful CSS 3D emblem fallback when WebGL context is unavailable */
+@keyframes nyx-fallback-spin {
+  0% {
+    transform: perspective(1000px) rotateY(0deg) translateY(0px);
+  }
+  25% {
+    transform: perspective(1000px) rotateY(14deg) translateY(-6px);
+  }
+  50% {
+    transform: perspective(1000px) rotateY(0deg) translateY(-2px);
+  }
+  75% {
+    transform: perspective(1000px) rotateY(-14deg) translateY(-6px);
+  }
+  100% {
+    transform: perspective(1000px) rotateY(0deg) translateY(0px);
+  }
+}
+
+@keyframes nyx-fallback-ring {
+  0% {
+    transform: rotateX(72deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(72deg) rotateZ(360deg);
+  }
+}
+
+.nyx-fallback-emblem {
+  animation: nyx-fallback-spin 9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.nyx-fallback-ring {
+  animation: nyx-fallback-ring 22s linear infinite;
+  will-change: transform;
+}
+
+/* Smooth touch momentum horizontal scroll helper */
+.nyx-hscroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.nyx-hscroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Dark metallic liquid-obsidian wordmark for luminous pearl/silver light sections */
+.nyx-wordmark-dark {
+  background: linear-gradient(
+    112deg,
+    #111317 0%,
+    #353a44 22%,
+    #0e1014 40%,
+    #4c5360 58%,
+    #181b21 78%,
+    #2d313a 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: nyx-wordmark-sheen 9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Slow GPU-only abstract metallic reflection drift */
+@keyframes nyx-orb-drift-a {
+  0%,
+  100% {
+    transform: translate3d(-4%, -2%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(5%, 4%, 0) scale(1.08);
+  }
+}
+
+@keyframes nyx-orb-drift-b {
+  0%,
+  100% {
+    transform: translate3d(4%, 3%, 0) scale(1.02);
+  }
+  50% {
+    transform: translate3d(-5%, -3%, 0) scale(0.95);
+  }
+}
+
+.nyx-orb-a {
+  animation: nyx-orb-drift-a 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.nyx-orb-b {
+  animation: nyx-orb-drift-b 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Distinct luxury fashion surfaces alternating luminous pearl-silver and sculpted graphite */
+@keyframes nyx-surface-sheen {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+/* Best Sellers Section: LUMINOUS PEARL & LIQUID CHROME (light luxury flagship stage) */
+.surface-mercury-stage {
+  background-color: #e8ebef;
+  background-image:
+    radial-gradient(ellipse 72% 48% at 50% 0%, rgba(255, 255, 255, 0.92) 0%, rgba(232, 236, 242, 0.3) 48%, transparent 78%),
+    radial-gradient(ellipse 68% 42% at 50% 72%, rgba(168, 176, 190, 0.38) 0%, rgba(212, 218, 228, 0.16) 44%, transparent 76%),
+    linear-gradient(180deg, #dde1e7 0%, #eff1f5 28%, #e4e8ee 68%, #cfd5df 100%);
+}
+
+.surface-mercury-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.55) 0%, transparent 32%, rgba(145, 155, 172, 0.12) 56%, rgba(255, 255, 255, 0.42) 82%, transparent 100%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(20, 24, 32, 0.025) 0px,
+      rgba(20, 24, 32, 0.025) 1px,
+      transparent 1px,
+      transparent 110px
+    );
+}
+
+/* Categories Section: SCULPTED GRAPHITE & FROSTED GLASS (rich dark contrast) */
+.surface-brushed-vault {
+  background-color: #191c22;
+  background-image:
+    linear-gradient(128deg, rgba(232, 237, 245, 0.11) 0%, transparent 30%, rgba(14, 16, 21, 0.45) 58%, rgba(206, 214, 226, 0.13) 80%, transparent 100%),
+    radial-gradient(ellipse 64% 52% at 86% 12%, rgba(220, 226, 238, 0.14) 0%, transparent 64%),
+    radial-gradient(ellipse 56% 48% at 12% 88%, rgba(132, 142, 158, 0.12) 0%, transparent 68%),
+    linear-gradient(180deg, #161920 0%, #20242c 48%, #15181e 100%);
+}
+
+.surface-brushed-vault::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.34;
+  background-image: repeating-linear-gradient(
+    -35deg,
+    rgba(255, 255, 255, 0.022) 0px,
+    rgba(255, 255, 255, 0.022) 1px,
+    transparent 1px,
+    transparent 7px
+  );
+}
+
+/* All Products Section: SOFT ALABASTER & PEARL STUDIO GALLERY (airy light editorial grid) */
+.surface-obsidian-gallery {
+  background-color: #eceef2;
+  background-image:
+    radial-gradient(ellipse 54% 40% at 18% 0%, rgba(255, 255, 255, 0.9) 0%, transparent 72%),
+    radial-gradient(ellipse 52% 40% at 84% 0%, rgba(248, 250, 252, 0.85) 0%, transparent 72%),
+    radial-gradient(ellipse 74% 48% at 50% 62%, rgba(178, 185, 198, 0.28) 0%, transparent 74%),
+    linear-gradient(180deg, #e5e8ee 0%, #f2f3f6 26%, #e7eaef 78%, #d8dde5 100%);
+}
+
+.surface-obsidian-gallery::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(20, 24, 30, 0.032) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(20, 24, 30, 0.032) 1px, transparent 1px);
+  background-size: 88px 88px;
+  mask-image: radial-gradient(ellipse 84% 76% at 50% 42%, rgba(0, 0, 0, 0.55), transparent 100%);
+}
+
+/* About Us Section: SATIN PLATINUM & WARM PEARL (refined light-mid studio band) */
+.surface-silver-atelier {
+  background-color: #dce0e7;
+  background-image:
+    linear-gradient(108deg, rgba(255, 255, 255, 0.65) 0%, rgba(226, 230, 238, 0.25) 38%, rgba(164, 172, 186, 0.22) 74%, rgba(244, 246, 249, 0.52) 100%),
+    radial-gradient(ellipse 60% 64% at 14% 48%, rgba(255, 255, 255, 0.72) 0%, transparent 66%),
+    linear-gradient(180deg, #cfd4dc 0%, #e6e9ee 48%, #d4d9e1 100%);
+}
+
+/* Campaign Light Silver Interlude (breaks dark editorial spreads with cool platinum air) */
+.nyx-campaign-silver {
+  background-color: #d9dde4;
+  background-image:
+    radial-gradient(ellipse 72% 58% at 18% 12%, rgba(255, 255, 255, 0.88) 0%, transparent 65%),
+    radial-gradient(ellipse 62% 52% at 88% 88%, rgba(128, 138, 156, 0.28) 0%, transparent 68%),
+    linear-gradient(180deg, #cfd4dc 0%, #e8ebf0 45%, #d6dbe3 100%);
+}
+
+/* Newsletter Section: ELEVATED BRUSHED-GRAPHITE LIQUID DISPATCH */
+.surface-chrome-dispatch {
+  background-color: #191d25;
+  background-image:
+    radial-gradient(ellipse 68% 92% at 50% 100%, rgba(222, 228, 238, 0.16) 0%, rgba(92, 100, 118, 0.1) 46%, transparent 78%),
+    linear-gradient(118deg, #14171d 0%, #222732 45%, #161920 100%);
+}
+
+/* Seamless infinite horizontal marquee ribbon (inner pages only) */
+@keyframes nyx-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.nyx-marquee-track {
+  animation: nyx-marquee 28s linear infinite;
+  will-change: transform;
+}
+
+.nyx-marquee-wrap:hover .nyx-marquee-track {
+  animation-play-state: paused;
+}
+
+/* Flush inner-page offset when InnerAnnouncementBar sits below the fixed Navbar */
+.nyx-inner-shell main {
+  padding-top: 0;
+}
+
+/* Editorial About Us Surface: Pearl-silver to cool metallic slate */
+.nyx-about-surface {
+  background-color: #e4e7ed;
+  background-image:
+    radial-gradient(ellipse 70% 56% at 85% 12%, rgba(255, 255, 255, 0.85) 0%, transparent 64%),
+    radial-gradient(ellipse 62% 52% at 10% 92%, rgba(146, 154, 168, 0.28) 0%, transparent 68%),
+    linear-gradient(165deg, #d7dce4 0%, #eef0f4 46%, #cfd5df 100%);
+}
+
+/* Monumental Footer Surface & Oversized Metallic Chrome Wordmark */
+.nyx-footer-surface {
+  background-color: #08090b;
+  background-image:
+    radial-gradient(ellipse 78% 54% at 50% 108%, rgba(208, 214, 226, 0.13) 0%, rgba(44, 48, 56, 0.18) 46%, transparent 78%),
+    linear-gradient(180deg, #0b0d11 0%, #07080a 100%);
+}
+
+.nyx-footer-wordmark {
+  background: linear-gradient(
+    112deg,
+    #494f59 0%,
+    #a8b0bc 20%,
+    #eef1f6 36%,
+    #ffffff 44%,
+    #88909c 58%,
+    #d2d7e0 74%,
+    #525864 90%,
+    #cfd4dc 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: nyx-wordmark-sheen 12s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .chrome-wordmark,
+  .nyx-luxury-wordmark,
+  .nyx-wordmark-dark,
+  .nyx-footer-wordmark,
+  .chrome-ray-a,
+  .chrome-ray-b,
+  .group:hover .chrome-btn-sheen,
+  .nyx-arrow-1,
+  .nyx-arrow-2,
+  .nyx-arrow-3,
+  .nyx-shop-cta-sheen,
+  .nyx-cinema-pan,
+  .nyx-fallback-emblem,
+  .nyx-fallback-ring,
+  .nyx-orb-a,
+  .nyx-orb-b,
+  .nyx-marquee-track,
+  .nyx-float-prism,
+  .nyx-float-prism-alt {
+    animation: none;
+  }
+  .chrome-wordmark,
+  .nyx-luxury-wordmark,
+  .nyx-wordmark-dark,
+  .nyx-footer-wordmark {
+    background-position: 38% 50%;
+  }
+  .nyx-tilt-inner {
+    transform: none !important;
+  }
+  .nyx-tilt-glare {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Inner-Page Gothic Streetwear Palette (Burgundy / Midnight Blue / Liquid Chrome)
+   Strictly scoped to non-homepage views so the homepage stays untouched.
+   ========================================================================== */
+
+.nyx-inner-chamber {
+  background-color: #07080c;
+  background-image:
+    radial-gradient(ellipse 64% 46% at 14% 12%, rgba(84, 122, 186, 0.14) 0%, transparent 62%),
+    radial-gradient(ellipse 58% 44% at 86% 24%, rgba(114, 34, 58, 0.22) 0%, transparent 64%),
+    radial-gradient(ellipse 54% 48% at 50% 82%, rgba(196, 206, 224, 0.065) 0%, transparent 66%),
+    linear-gradient(180deg, #07080c 0%, #0d1017 44%, #0b090e 100%);
+}
+
+.nyx-inner-stone {
+  background-color: #0c0d13;
+  background-image:
+    radial-gradient(ellipse 62% 48% at 84% 14%, rgba(108, 32, 56, 0.2) 0%, transparent 64%),
+    radial-gradient(ellipse 56% 42% at 14% 78%, rgba(64, 102, 168, 0.14) 0%, transparent 62%),
+    linear-gradient(180deg, #0a0b10 0%, #11131b 50%, #090a0f 100%);
+}
+
+.nyx-inner-header {
+  background-color: #090a10;
+  background-image:
+    linear-gradient(
+      115deg,
+      rgba(56, 86, 146, 0.16) 0%,
+      rgba(12, 14, 21, 0.85) 38%,
+      rgba(104, 30, 52, 0.2) 76%,
+      rgba(10, 11, 16, 0.92) 100%
+    );
+}
+
+/* Smoked glass-like metallic panel with chrome specular edge (zero heavy blur for 60fps mobile) */
+.nyx-glass-panel {
+  position: relative;
+  background-color: rgba(15, 17, 24, 0.88);
+  background-image: linear-gradient(
+    158deg,
+    rgba(222, 230, 245, 0.065) 0%,
+    rgba(16, 18, 26, 0.84) 36%,
+    rgba(14, 12, 18, 0.94) 100%
+  );
+  border: 1px solid rgba(188, 198, 216, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(238, 243, 252, 0.18),
+    inset 0 -1px 0 rgba(88, 114, 164, 0.08),
+    0 20px 44px -24px rgba(0, 0, 0, 0.85);
+}
+
+.nyx-glass-panel::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(107, 148, 214, 0.34) 24%,
+    rgba(232, 237, 248, 0.56) 50%,
+    rgba(142, 48, 76, 0.42) 76%,
+    transparent 100%
+  );
+}
+
+/* Deep metallic chrome hairline combining cool blue and dark burgundy */
+.nyx-chrome-divider {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(88, 126, 190, 0.35) 22%,
+    rgba(228, 234, 245, 0.7) 50%,
+    rgba(136, 46, 72, 0.44) 78%,
+    transparent 100%
+  );
+}
+
+/* Refined deep metallic chrome primary CTA for inner pages */
+.nyx-chrome-cta {
+  background-image: linear-gradient(
+    180deg,
+    #f2f4f8 0%,
+    #cfd5e0 54%,
+    #aeb7c7 100%
+  );
+  color: #090a0e;
+  border: 1px solid rgba(244, 247, 252, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 26px -12px rgba(0, 0, 0, 0.8),
+    0 0 18px -6px rgba(132, 164, 220, 0.25);
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 200ms ease,
+    border-color 200ms ease;
+}
+
+.nyx-chrome-cta:hover:not(:disabled) {
+  background-image: linear-gradient(
+    135deg,
+    #5c1d30 0%,
+    #3f1524 52%,
+    #1c2944 100%
+  );
+  color: #f4f6fa;
+  border-color: rgba(212, 222, 240, 0.56);
+  transform: translate3d(0, -1px, 0);
+}
+
+.nyx-chrome-cta:active:not(:disabled) {
+  transform: translate3d(0, 0, 0) scale(0.99);
+}
+
+/* Selected dark burgundy-chrome active state */
+.nyx-accent-active {
+  background-image: linear-gradient(
+    135deg,
+    rgba(96, 30, 50, 0.42) 0%,
+    rgba(24, 28, 40, 0.95) 56%,
+    rgba(42, 68, 118, 0.34) 100%
+  );
+  border-color: rgba(212, 222, 240, 0.66);
+  box-shadow:
+    inset 0 1px 0 rgba(240, 244, 252, 0.32),
+    0 14px 28px -18px rgba(0, 0, 0, 0.9);
+}
+
+/* GPU-friendly 3D perspective stage & tilt card rules */
+.nyx-page-3d-stage {
+  perspective: 1400px;
+  perspective-origin: 50% 20%;
+}
+
+.nyx-tilt-stage {
+  perspective: 1100px;
+  transform-style: preserve-3d;
+}
+
+.nyx-tilt-inner {
+  transform-style: preserve-3d;
+  will-change: transform;
+  transform: rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0);
+}
+
+.nyx-tilt-glare {
+  opacity: 0;
+  transition: opacity 260ms ease;
+  mix-blend-mode: screen;
+}
+
+/* Subtle floating 3D metallic prism accents (inner pages only) */
+@keyframes nyx-float-prism {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(18deg) rotateY(-14deg) rotateZ(45deg);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) rotateX(26deg) rotateY(10deg) rotateZ(49deg);
+  }
+}
+
+@keyframes nyx-float-prism-alt {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(-16deg) rotateY(18deg) rotateZ(12deg);
+  }
+  50% {
+    transform: translate3d(0, 9px, 0) rotateX(-24deg) rotateY(-8deg) rotateZ(18deg);
+  }
+}
+
+.nyx-float-prism {
+  animation: nyx-float-prism 12s ease-in-out infinite;
+  will-change: transform;
+}
+
+.nyx-float-prism-alt {
+  animation: nyx-float-prism-alt 15s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Metallic chrome inner headline gradient */
+.nyx-chrome-heading {
+  background: linear-gradient(
+    118deg,
+    #cfd6e2 0%,
+    #ffffff 36%,
+    #bcc8dc 62%,
+    #f2f4f8 84%,
+    #c6b8c4 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
