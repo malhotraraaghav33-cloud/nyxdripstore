@@ -129,6 +129,17 @@ export function CheckoutPage({
       setErrorMsg('Please complete all required delivery details to review your payment selection.');
       return;
     }
+    const normalizedPhone = phone.replace(/[\\s()-]/g, '');
+    if (!/^\\+?[0-9]{10,15}$/.test(normalizedPhone)) {
+      setReviewReady(false);
+      setErrorMsg('Enter a valid phone number (10–15 digits, with optional country code).');
+      return;
+    }
+    if (!/^[0-9]{6}$/.test(postalCode.trim())) {
+      setReviewReady(false);
+      setErrorMsg('Enter a valid 6-digit Indian PIN code.');
+      return;
+    }
 
     setErrorMsg('');
     setReviewReady(true);
@@ -151,7 +162,7 @@ export function CheckoutPage({
               Checkout
             </h1>
             <p className="mt-2 text-xs tracking-[0.06em] text-[#A2ACC0]">
-              Enter your delivery address and select your preferred online payment method.
+              Checkout as a guest — no account or sign-in required. Enter your delivery details to continue.
             </p>
           </div>
           <div className="nyx-glass-panel inline-flex items-center gap-2 self-start px-3.5 py-2 text-[10.5px] tracking-[0.18em] text-[#DCE2EE] uppercase sm:self-auto">
@@ -211,6 +222,7 @@ export function CheckoutPage({
                       Full Name *
                     </span>
                     <input
+                      required
                       type="text"
                       value={fullName}
                       onChange={(e) => {
@@ -227,6 +239,7 @@ export function CheckoutPage({
                       Email Address *
                     </span>
                     <input
+                      required
                       type="email"
                       value={email}
                       onChange={(e) => {
@@ -243,6 +256,7 @@ export function CheckoutPage({
                       Phone Number *
                     </span>
                     <input
+                      required
                       type="tel"
                       value={phone}
                       onChange={(e) => {
@@ -250,6 +264,7 @@ export function CheckoutPage({
                         setReviewReady(false);
                       }}
                       placeholder="+91 98765 43210"
+                      inputMode="tel"
                       className="min-h-[46px] w-full border border-[#B8C4DA]/18 bg-[#07080C]/90 px-3.5 text-sm text-[#F4F6FA] placeholder:text-[#7E879A]/60 transition-colors focus:border-[#8BAEE6] focus:outline-none"
                     />
                   </label>
@@ -259,6 +274,7 @@ export function CheckoutPage({
                       Street Address *
                     </span>
                     <input
+                      required
                       type="text"
                       value={address}
                       onChange={(e) => {
@@ -275,6 +291,7 @@ export function CheckoutPage({
                       City *
                     </span>
                     <input
+                      required
                       type="text"
                       value={city}
                       onChange={(e) => {
@@ -291,6 +308,7 @@ export function CheckoutPage({
                       Postal Code *
                     </span>
                     <input
+                      required
                       type="text"
                       value={postalCode}
                       onChange={(e) => {
@@ -298,6 +316,9 @@ export function CheckoutPage({
                         setReviewReady(false);
                       }}
                       placeholder="110059"
+                      inputMode="numeric"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
                       className="min-h-[46px] w-full border border-[#B8C4DA]/18 bg-[#07080C]/90 px-3.5 text-sm text-[#F4F6FA] placeholder:text-[#7E879A]/60 transition-colors focus:border-[#8BAEE6] focus:outline-none"
                     />
                   </label>
