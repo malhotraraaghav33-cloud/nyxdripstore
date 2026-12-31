@@ -6,7 +6,7 @@
  * ribbon never covers or replaces shipping information.
  */
 const MARQUEE_ITEMS = [
-  'FREE SHIPPING ABOVE ₹999',
+  '₹99 DELIVERY PER PRODUCT',
   'PAN INDIA DELIVERY',
   'NYXDRIPSTORE',
   'SHOP THE COLLECTION',
@@ -43,7 +43,7 @@ export function InnerAnnouncementBar() {
       {/* Row 1: Always-visible genuine shipping information (never covered by marquee) */}
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-b border-[#B8C4DA]/14 bg-gradient-to-r from-[#0F172A] via-[#13111C] to-[#26111B] px-4 py-2 text-center">
         <span className="text-[10px] font-medium tracking-[0.22em] text-[#F2F4F8] uppercase sm:text-[11px]">
-          Free Shipping Above ₹999
+          ₹99 Delivery Per Product
         </span>
         <span
           aria-hidden="true"

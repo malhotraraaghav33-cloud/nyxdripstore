@@ -2,7 +2,8 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, Check, ChevronDown, Minus, Plus, ShoppingBag } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useCart } from '../context/CartContext';
-import { formatPrice, getCategoryLabel, getRelatedProducts } from '../data/inventory';
+import { isProductInStock, useProducts } from '../context/ProductsContext';
+import { formatPrice, getCategoryLabel } from '../data/inventory';
 import type { AccessoryCategoryId, Product } from '../types/store';
 import { Footer } from './Footer';
 import { MagneticButton } from './MagneticButton';
@@ -26,6 +27,9 @@ export function ProductDetailPage({
   onGoCart,
 }: ProductDetailPageProps) {
   const { addItem } = useCart();
+  const { getRelatedProducts } = useProducts();
+  const inStock = isProductInStock(product);
+  const maxOrderQty = inStock ? Math.max(1, Math.min(product.sampleStock || 10, 10)) : 0;
   const [selectedVariant, setSelectedVariant] = useState(product.variants[0] || 'One Size');
   const [quantity, setQuantity] = useState(1);
   const [addedConfirm, setAddedConfirm] = useState(false);
@@ -41,7 +45,7 @@ export function ProductDetailPage({
   }, [product]);
 
   const handleAdd = () => {
-    if (product.sampleStock <= 0) return;
+    if (!inStock) return;
     addItem(product.id, selectedVariant, quantity, false);
     setAddedConfirm(true);
     window.setTimeout(() => setAddedConfirm(false), 1800);
@@ -119,10 +123,10 @@ export function ProductDetailPage({
                 </div>
                 <span
                   className={`text-xs tracking-[0.12em] uppercase ${
-                    product.sampleStock > 0 ? 'text-[#BFC2C7]' : 'text-[#A05E71]'
+                    inStock ? 'text-[#BFC2C7]' : 'text-[#A05E71]'
                   }`}
                 >
-                  {product.sampleStock > 0 ? 'In Stock' : 'Out of Stock'}
+                  {inStock ? 'In Stock' : 'Out of Stock'}
                 </span>
               </div>
 
@@ -135,7 +139,7 @@ export function ProductDetailPage({
                 <div className="flex h-12 shrink-0 items-center border border-[#34363A] bg-[#19191B]">
                   <button
                     type="button"
-                    disabled={product.sampleStock <= 0 || quantity <= 1}
+                    disabled={!inStock || quantity <= 1}
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                     aria-label="Decrease quantity"
                     className="flex h-full w-11 cursor-pointer items-center justify-center text-[#898B91] hover:text-[#E8E4DC] disabled:cursor-not-allowed disabled:opacity-35"
@@ -143,12 +147,12 @@ export function ProductDetailPage({
                     <Minus size={14} strokeWidth={1.6} />
                   </button>
                   <span className="font-mono-archive w-9 text-center text-sm text-[#E8E4DC]">
-                    {product.sampleStock > 0 ? quantity : 0}
+                    {inStock ? quantity : 0}
                   </span>
                   <button
                     type="button"
-                    disabled={product.sampleStock <= 0 || quantity >= product.sampleStock}
-                    onClick={() => setQuantity((q) => Math.min(product.sampleStock, q + 1))}
+                    disabled={!inStock || quantity >= maxOrderQty}
+                    onClick={() => setQuantity((q) => Math.min(maxOrderQty, q + 1))}
                     aria-label="Increase quantity"
                     className="flex h-full w-11 cursor-pointer items-center justify-center text-[#898B91] hover:text-[#E8E4DC] disabled:cursor-not-allowed disabled:opacity-35"
                   >
@@ -157,7 +161,7 @@ export function ProductDetailPage({
                 </div>
 
                 <MagneticButton
-                  disabled={product.sampleStock <= 0}
+                  disabled={!inStock}
                   onClick={handleAdd}
                   className="nyx-chrome-cta inline-flex h-12 flex-1 cursor-pointer items-center justify-center gap-2.5 px-6 text-xs font-semibold tracking-[0.2em] uppercase disabled:cursor-not-allowed disabled:opacity-45"
                 >
@@ -169,7 +173,7 @@ export function ProductDetailPage({
                   ) : (
                     <>
                       <ShoppingBag size={15} strokeWidth={1.6} />
-                      <span>{product.sampleStock > 0 ? 'Add to Cart' : 'Out of Stock'}</span>
+                      <span>{inStock ? 'Add to Cart' : 'Out of Stock'}</span>
                     </>
                   )}
                 </MagneticButton>
@@ -203,8 +207,8 @@ export function ProductDetailPage({
                     title: 'Shipping & Delivery',
                     body: (
                       <p className="pb-5 text-sm leading-relaxed text-[#898B91]">
-                        Free shipping above ₹999 with Pan India delivery. For order questions,
-                        contact nyxdripstore@gmail.com.
+                        A fixed delivery charge of ₹99 applies per product with Pan India delivery.
+                        For order questions, contact nyxdripstore@gmail.com.
                       </p>
                     ),
                   },
@@ -254,7 +258,7 @@ export function ProductDetailPage({
                 >
                   <TiltCard3D maxTilt={6.5} glareTone={glareTone}>
                     <div
-                      className={`aspect-[3/4] w-full overflow-hidden border border-[#B8C4DA]/20 transition-colors group-hover:border-[#D4DCEF]/60 ${
+                      className={`aspect-[4/3] w-full overflow-hidden border border-[#B8C4DA]/20 transition-colors group-hover:border-[#D4DCEF]/60 ${
                         isLightSurface ? 'bg-white' : 'bg-[#030304]'
                       }`}
                     >
@@ -262,9 +266,9 @@ export function ProductDetailPage({
                         src={rel.thumbnail || rel.image}
                         alt={rel.name}
                         objectPosition={rel.imagePosition}
-                        className={`h-full w-full transition-transform duration-400 group-hover:scale-[1.03] ${
-                          isContainFit ? 'object-contain p-3.5' : 'object-cover'
-                        } ${rel.sampleStock <= 0 ? 'grayscale brightness-75' : ''}`}
+                        className={`h-full w-full object-contain p-2.5 transition-transform duration-400 group-hover:scale-[1.03] sm:p-3.5 ${
+                          !isProductInStock(rel) ? 'grayscale brightness-75' : ''
+                        }`}
                       />
                     </div>
                   </TiltCard3D>
@@ -297,11 +301,11 @@ export function ProductDetailPage({
         </div>
         <button
           type="button"
-          disabled={product.sampleStock <= 0}
+          disabled={!inStock}
           onClick={handleAdd}
           className="min-h-[42px] shrink-0 cursor-pointer border border-[#E8E4DC] bg-[#E8E4DC] px-5 text-xs font-medium tracking-[0.16em] text-[#090909] uppercase disabled:border-[#34363A] disabled:bg-[#19191B] disabled:text-[#898B91]/50"
         >
-          {addedConfirm ? 'Added' : product.sampleStock > 0 ? 'Add to Cart' : 'Out of Stock'}
+          {addedConfirm ? 'Added' : inStock ? 'Add to Cart' : 'Out of Stock'}
         </button>
       </div>
     </main>

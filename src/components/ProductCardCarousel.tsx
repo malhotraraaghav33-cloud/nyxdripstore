@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Product } from '../types/store';
 import { SafeImage } from './SafeImage';
 
@@ -23,7 +23,7 @@ const SWIPE_THRESHOLD_PX = 32;
  * - Single-image products render statically with zero carousel controls or timers.
  * - Uses lightweight thumbnails for fast scrolling and object-contain with balanced padding so full products stay visible.
  */
-export function ProductCardCarousel({
+export const ProductCardCarousel = memo(function ProductCardCarousel({
   product,
   staggerIndex = 0,
   inStock,
@@ -98,18 +98,32 @@ export function ProductCardCarousel({
     return () => observer.disconnect();
   }, [hasMultiple]);
 
-  // Preload sibling thumbnails once card is in view so transitions never flicker
+  // Preload only the upcoming slide during idle time when the card is visible
   useEffect(() => {
     if (!hasMultiple || !isInView) return;
-    slides.forEach((slide) => {
-      const src = slide.thumbnail || slide.image;
+    const nextSlide = slides[(activeIdx + 1) % count];
+    const src = nextSlide?.thumbnail || nextSlide?.image;
+    if (!src || preloadedRef.current.has(src)) return;
+
+    const preload = () => {
       if (preloadedRef.current.has(src)) return;
       preloadedRef.current.add(src);
       const img = new Image();
       img.decoding = 'async';
       img.src = src;
-    });
-  }, [hasMultiple, isInView, slides]);
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(preload, { timeout: 1200 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(preload, 280);
+    return () => window.clearTimeout(timer);
+  }, [activeIdx, count, hasMultiple, isInView, slides]);
 
   const pauseTemporarily = useCallback(() => {
     setIsManuallyPaused(true);
@@ -208,13 +222,10 @@ export function ProductCardCarousel({
 
   const currentSlide = slides[activeIdx] || slides[0];
   const isLightSurface = currentSlide.surface === 'light';
-  const isContainFit = currentSlide.fit === 'contain';
   const currentSrc = currentSlide.thumbnail || currentSlide.image;
 
   // Individualized balanced padding so studio items stay fully visible & never feel oversized
-  const fitAndPaddingClass = isContainFit
-    ? 'object-contain p-4 sm:p-5'
-    : 'object-cover object-center';
+  const fitAndPaddingClass = 'object-contain p-2.5 sm:p-3.5';
 
   return (
     <div
@@ -224,7 +235,7 @@ export function ProductCardCarousel({
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      className={`relative aspect-[4/5] w-full overflow-hidden border border-[#B8C4DA]/20 transition-colors duration-250 group-hover:border-[#D4DCEF]/60 touch-pan-y ${
+      className={`relative aspect-[4/3] w-full overflow-hidden border border-[#B8C4DA]/20 transition-colors duration-250 group-hover:border-[#D4DCEF]/60 touch-pan-y ${
         isLightSurface ? 'bg-white' : 'bg-[#030304]'
       }`}
     >
@@ -351,4 +362,4 @@ export function ProductCardCarousel({
       )}
     </div>
   );
-}
+});

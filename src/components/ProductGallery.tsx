@@ -118,7 +118,7 @@ export function ProductGallery({
   if (!currentView) return null;
 
   const isLight = currentView.surface === 'light';
-  const fitClass = currentView.fit === 'contain' ? 'object-contain p-5 sm:p-8' : 'object-cover';
+  const fitClass = 'object-contain p-3 sm:p-6';
 
   return (
     <div
@@ -130,7 +130,7 @@ export function ProductGallery({
       <div
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className={`group relative aspect-[4/5] max-h-[76svh] w-full overflow-hidden border transition-colors duration-400 sm:aspect-[3/4] ${
+        className={`group relative aspect-[4/3] max-h-[76svh] w-full overflow-hidden border transition-colors duration-400 ${
           isLight
             ? 'border-[#C8CDD6]/40 bg-white'
             : 'border-[#34363A] bg-[#030304]'

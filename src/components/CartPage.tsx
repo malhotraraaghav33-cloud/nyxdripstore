@@ -1,11 +1,6 @@
-import { ArrowLeft, ArrowRight, Minus, Plus, ShoppingBag, Tag, Trash2, Users, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Minus, Plus, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
-import {
-  EXPRESS_SHIPPING_FEE,
-  FREE_SHIPPING_THRESHOLD,
-  STANDARD_SHIPPING_FEE,
-  useCart,
-} from '../context/CartContext';
+import { DELIVERY_CHARGE_PER_PRODUCT, useCart } from '../context/CartContext';
 import { formatPrice } from '../data/inventory';
 import type { AccessoryCategoryId, AccountTab, PolicyTab, Product } from '../types/store';
 import { Footer } from './Footer';
@@ -38,16 +33,10 @@ export function CartPage({
     lineItems,
     itemCount,
     subtotal,
-    shippingTier,
-    setShippingTier,
     appliedCoupon,
     couponDiscount,
     applyCoupon,
     removeCoupon,
-    appliedReferral,
-    referralDiscount,
-    applyReferral,
-    removeReferral,
     shippingCost,
     totalAmount,
     updateQuantity,
@@ -56,24 +45,20 @@ export function CartPage({
   } = useCart();
 
   const [couponInput, setCouponInput] = useState('');
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [couponFeedback, setCouponFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
-  const [referralInput, setReferralInput] = useState('');
-  const [referralFeedback, setReferralFeedback] = useState<{ ok: boolean; msg: string } | null>(
-    null,
-  );
 
-  const handleApplyCoupon = (e: React.FormEvent) => {
+  const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = applyCoupon(couponInput);
-    setCouponFeedback({ ok: res.ok, msg: res.message });
-    if (res.ok) setCouponInput('');
-  };
-
-  const handleApplyReferral = (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = applyReferral(referralInput);
-    setReferralFeedback({ ok: res.ok, msg: res.message });
-    if (res.ok) setReferralInput('');
+    setApplyingCoupon(true);
+    setCouponFeedback(null);
+    try {
+      const res = await applyCoupon(couponInput);
+      setCouponFeedback({ ok: res.ok, msg: res.message });
+      if (res.ok) setCouponInput('');
+    } finally {
+      setApplyingCoupon(false);
+    }
   };
 
   return (
@@ -134,7 +119,7 @@ export function CartPage({
                     className="grid grid-cols-1 gap-4 py-6 sm:grid-cols-[1fr_140px_110px_40px] sm:items-center"
                   >
                     <div className="flex gap-4">
-                      <TiltCard3D maxTilt={8} glareTone="chrome" className="h-28 w-20 shrink-0">
+                      <TiltCard3D maxTilt={8} glareTone="chrome" className="aspect-[4/3] w-24 shrink-0 sm:w-28">
                         <button
                           type="button"
                           onClick={() => onSelectProduct(product)}
@@ -146,9 +131,7 @@ export function CartPage({
                             src={product.thumbnail || product.image}
                             alt={product.name}
                             objectPosition={product.imagePosition}
-                            className={`h-full w-full ${
-                              product.gallery[0]?.fit === 'contain' ? 'object-contain p-1.5' : 'object-cover'
-                            }`}
+                            className="h-full w-full object-contain p-1.5"
                           />
                         </button>
                       </TiltCard3D>
@@ -184,7 +167,7 @@ export function CartPage({
                         </span>
                         <button
                           type="button"
-                          disabled={quantity >= product.sampleStock}
+                          disabled={quantity >= Math.max(1, Math.min(product.sampleStock || 10, 10))}
                           onClick={() => updateQuantity(product.id, variant, quantity + 1)}
                           aria-label="Increase quantity"
                           className="flex h-full w-9 cursor-pointer items-center justify-center text-[#898B91] hover:text-[#E8E4DC] disabled:opacity-35"
@@ -229,32 +212,41 @@ export function CartPage({
               </div>
             </div>
 
-            {/* Order Summary + Coupon + Referral + Shipping Estimator */}
+            {/* Order Summary + Discount Code + Delivery Breakdown */}
             <aside className="lg:col-span-5">
               <div className="nyx-glass-panel space-y-6 p-6 sm:p-8">
                 <h2 className="font-display text-lg tracking-[0.12em] text-[#F4F6FA]">
                   Order Summary
                 </h2>
 
-                {/* Coupon Input */}
-                <form onSubmit={handleApplyCoupon} className="space-y-2">
-                  <label className="flex items-center gap-2 text-[11px] tracking-[0.16em] text-[#9EA5B0] uppercase">
+                {/* Clean Discount Code Input */}
+                <form onSubmit={handleApplyCoupon} className="space-y-2.5">
+                  <label
+                    htmlFor="nyx-discount-code-input"
+                    className="flex items-center gap-2 text-[11px] tracking-[0.16em] text-[#9EA5B0] uppercase"
+                  >
                     <Tag size={12} strokeWidth={1.5} />
-                    <span>Promo Coupon (Demo)</span>
+                    <span>Discount Code</span>
                   </label>
                   <div className="flex gap-2">
                     <input
+                      id="nyx-discount-code-input"
                       type="text"
                       value={couponInput}
-                      onChange={(e) => setCouponInput(e.target.value)}
-                      placeholder="NYX10, CHROME15, FREESHIP"
-                      className="min-h-[40px] flex-1 border border-[#34363A] bg-[#090909] px-3 text-xs tracking-[0.08em] text-[#F5F5F7] uppercase placeholder:normal-case placeholder:tracking-normal placeholder:text-[#898B91]/60 focus:border-[#C8CDD6] focus:outline-none"
+                      onChange={(e) => {
+                        setCouponInput(e.target.value);
+                        if (couponFeedback) setCouponFeedback(null);
+                      }}
+                      autoComplete="off"
+                      aria-label="Discount code"
+                      className="min-h-[42px] flex-1 border border-[#34363A] bg-[#090909] px-3.5 text-xs tracking-[0.1em] text-[#F5F5F7] uppercase focus:border-[#C8CDD6] focus:outline-none"
                     />
                     <button
                       type="submit"
-                      className="min-h-[40px] shrink-0 cursor-pointer border border-[#34363A] bg-[#1B1D22] px-4 text-[11px] tracking-[0.14em] text-[#F5F5F7] uppercase transition-colors hover:border-[#C8CDD6]"
+                      disabled={applyingCoupon}
+                      className="min-h-[42px] shrink-0 cursor-pointer border border-[#34363A] bg-[#1B1D22] px-5 text-[11px] font-medium tracking-[0.14em] text-[#F5F5F7] uppercase transition-colors hover:border-[#C8CDD6] disabled:opacity-50"
                     >
-                      Apply
+                      {applyingCoupon ? 'Checking…' : 'Apply'}
                     </button>
                   </div>
                   {appliedCoupon && (
@@ -265,7 +257,7 @@ export function CartPage({
                       <button
                         type="button"
                         onClick={removeCoupon}
-                        aria-label="Remove coupon"
+                        aria-label="Remove discount code"
                         className="inline-flex cursor-pointer items-center gap-1 text-[#898B91] hover:text-[#F5F5F7]"
                       >
                         <X size={12} /> Remove
@@ -273,125 +265,39 @@ export function CartPage({
                     </div>
                   )}
                   {couponFeedback && !appliedCoupon && (
-                    <p className="text-[11px] text-[#C496A4]">{couponFeedback.msg}</p>
+                    <p role="alert" className="text-[11px] text-[#C496A4]">
+                      {couponFeedback.msg}
+                    </p>
                   )}
                 </form>
-
-                {/* Referral Code Input */}
-                <form onSubmit={handleApplyReferral} className="space-y-2 border-t border-[#34363A]/55 pt-5">
-                  <label className="flex items-center gap-2 text-[11px] tracking-[0.16em] text-[#9EA5B0] uppercase">
-                    <Users size={12} strokeWidth={1.5} />
-                    <span>Referral Discount (Demo)</span>
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={referralInput}
-                      onChange={(e) => setReferralInput(e.target.value)}
-                      placeholder="REF-NYX25"
-                      className="min-h-[40px] flex-1 border border-[#34363A] bg-[#090909] px-3 text-xs tracking-[0.08em] text-[#F5F5F7] uppercase placeholder:normal-case placeholder:tracking-normal placeholder:text-[#898B91]/60 focus:border-[#C8CDD6] focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      className="min-h-[40px] shrink-0 cursor-pointer border border-[#34363A] bg-[#1B1D22] px-4 text-[11px] tracking-[0.14em] text-[#F5F5F7] uppercase transition-colors hover:border-[#C8CDD6]"
-                    >
-                      Apply
-                    </button>
-                  </div>
-                  {appliedReferral && (
-                    <div className="flex items-center justify-between text-xs text-[#C8CDD6]">
-                      <span>
-                        Applied: <span className="font-mono-archive">{appliedReferral.code}</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={removeReferral}
-                        aria-label="Remove referral"
-                        className="inline-flex cursor-pointer items-center gap-1 text-[#898B91] hover:text-[#F5F5F7]"
-                      >
-                        <X size={12} /> Remove
-                      </button>
-                    </div>
-                  )}
-                  {referralFeedback && !appliedReferral && (
-                    <p className="text-[11px] text-[#C496A4]">{referralFeedback.msg}</p>
-                  )}
-                </form>
-
-                {/* Shipping Method Calculation */}
-                <div className="space-y-2.5 border-t border-[#34363A]/55 pt-5">
-                  <p className="text-[11px] tracking-[0.16em] text-[#9EA5B0] uppercase">
-                    Shipping Calculation (Demo)
-                  </p>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <button
-                      type="button"
-                      onClick={() => setShippingTier('standard')}
-                      className={`flex cursor-pointer flex-col border px-3.5 py-2.5 text-left transition-colors ${
-                        shippingTier === 'standard'
-                          ? 'border-[#E8EBF0] bg-[#1C1E24] text-[#F5F5F7]'
-                          : 'border-[#34363A] bg-[#090909] text-[#9EA5B0] hover:border-[#C8CDD6]/60'
-                      }`}
-                    >
-                      <span className="text-xs font-medium">Standard Courier</span>
-                      <span className="font-mono-archive mt-0.5 text-[11px]">
-                        {subtotal >= FREE_SHIPPING_THRESHOLD || appliedCoupon?.type === 'freeship'
-                          ? 'Complimentary'
-                          : formatPrice(STANDARD_SHIPPING_FEE)}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShippingTier('express')}
-                      className={`flex cursor-pointer flex-col border px-3.5 py-2.5 text-left transition-colors ${
-                        shippingTier === 'express'
-                          ? 'border-[#E8EBF0] bg-[#1C1E24] text-[#F5F5F7]'
-                          : 'border-[#34363A] bg-[#090909] text-[#9EA5B0] hover:border-[#C8CDD6]/60'
-                      }`}
-                    >
-                      <span className="text-xs font-medium">Express Air</span>
-                      <span className="font-mono-archive mt-0.5 text-[11px]">
-                        {formatPrice(EXPRESS_SHIPPING_FEE)}
-                      </span>
-                    </button>
-                  </div>
-                </div>
 
                 {/* Totals Ledger */}
-                <div className="space-y-2.5 border-y border-[#34363A]/75 py-5 text-sm">
+                <div className="space-y-3 border-y border-[#34363A]/75 py-5 text-sm">
                   <div className="flex justify-between text-[#BFC2C7]">
-                    <span>Subtotal</span>
+                    <span>Product Subtotal</span>
                     <span className="font-mono-archive tabular-nums">{formatPrice(subtotal)}</span>
                   </div>
                   {couponDiscount > 0 && (
                     <div className="flex justify-between text-[#E8EBF0]">
-                      <span>Coupon ({appliedCoupon?.code})</span>
+                      <span>Discount ({appliedCoupon?.code})</span>
                       <span className="font-mono-archive tabular-nums">
                         -{formatPrice(couponDiscount)}
                       </span>
                     </div>
                   )}
-                  {referralDiscount > 0 && (
-                    <div className="flex justify-between text-[#E8EBF0]">
-                      <span>Referral ({appliedReferral?.code})</span>
-                      <span className="font-mono-archive tabular-nums">
-                        -{formatPrice(referralDiscount)}
-                      </span>
-                    </div>
-                  )}
                   <div className="flex justify-between text-[#BFC2C7]">
                     <span>
-                      Shipping ({shippingTier === 'express' ? 'Express Air' : 'Standard'})
+                      Delivery Charges ({itemCount} × {formatPrice(DELIVERY_CHARGE_PER_PRODUCT)})
                     </span>
                     <span className="font-mono-archive tabular-nums">
-                      {shippingCost === 0 ? 'Complimentary' : formatPrice(shippingCost)}
+                      {formatPrice(shippingCost)}
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-baseline justify-between">
-                  <span className="text-xs tracking-[0.18em] text-[#898B91] uppercase">
-                    Estimated Total
+                <div className="flex items-baseline justify-between gap-4">
+                  <span className="text-xs tracking-[0.18em] text-[#9EA5B0] uppercase">
+                    Final Payable Amount
                   </span>
                   <span className="font-mono-archive text-2xl text-[#E8E4DC] tabular-nums">
                     {formatPrice(totalAmount)}
@@ -399,9 +305,8 @@ export function CartPage({
                 </div>
 
                 <p className="text-xs leading-relaxed text-[#898B91]">
-                  Complimentary standard shipping on orders of{' '}
-                  {formatPrice(FREE_SHIPPING_THRESHOLD)}+. Frontend demo only — discounts and totals
-                  are not charged or saved.
+                  Fixed delivery charge of {formatPrice(DELIVERY_CHARGE_PER_PRODUCT)} per product
+                  applies across India.
                 </p>
 
                 <MagneticButton

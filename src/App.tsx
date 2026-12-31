@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AccountPage } from './components/AccountPage';
 import { CartDrawer } from './components/CartDrawer';
 import { CartPage } from './components/CartPage';
@@ -12,9 +12,9 @@ import { LoadingScreen } from './components/LoadingScreen';
 import { Navbar } from './components/Navbar';
 import { ProductDetailPage } from './components/ProductDetailPage';
 import { SearchOverlay } from './components/SearchOverlay';
+import { AuthProvider } from './context/AuthContext';
 import { CartProvider, useCart } from './context/CartContext';
-import { DemoCustomerProvider } from './context/DemoCustomerContext';
-import { SAMPLE_PRODUCTS } from './data/inventory';
+import { ProductsProvider, useProducts } from './context/ProductsContext';
 import type {
   AccessoryCategoryId,
   AccountTab,
@@ -23,6 +23,14 @@ import type {
   PolicyTab,
   Product,
 } from './types/store';
+
+const LazyAdminApp = lazy(() =>
+  import('./components/admin/AdminApp').then((mod) => ({ default: mod.AdminApp })),
+);
+
+function isAdminPathname(pathname: string): boolean {
+  return pathname === '/admin' || pathname.startsWith('/admin/');
+}
 
 function CartToast() {
   const { notice, dismissNotice, openDrawer } = useCart();
@@ -88,7 +96,7 @@ const VALID_COLLECTIONS = new Set<CollectionFilter>([
 
 const VALID_POLICY_TABS = new Set<PolicyTab>(['shipping', 'returns', 'privacy', 'terms']);
 
-function parseHashRoute(): {
+function parseHashRoute(catalog: Product[]): {
   view: AppView;
   product: Product | null;
   category: AccessoryCategoryId;
@@ -99,7 +107,7 @@ function parseHashRoute(): {
   const hash = window.location.hash;
   if (hash.startsWith('#product/')) {
     const slug = hash.replace('#product/', '');
-    const found = SAMPLE_PRODUCTS.find((p) => p.slug === slug) || null;
+    const found = catalog.find((p) => p.slug === slug) || null;
     if (found) {
       return {
         view: 'product',
@@ -189,8 +197,9 @@ function parseHashRoute(): {
 }
 
 function Storefront() {
+  const { products } = useProducts();
   const [loaded, setLoaded] = useState(false);
-  const initialRoute = parseHashRoute();
+  const initialRoute = parseHashRoute(products);
   const [route, setRoute] = useState<{ view: AppView; product: Product | null }>({
     view: initialRoute.view,
     product: initialRoute.product,
@@ -198,9 +207,24 @@ function Storefront() {
   const [activeCategory, setActiveCategory] = useState<AccessoryCategoryId>(initialRoute.category);
   const [activeCollection, setActiveCollection] = useState<CollectionFilter>(initialRoute.collection);
   const [accountTab, setAccountTab] = useState<AccountTab>(initialRoute.accountTab);
+  const [accountAuthMode, setAccountAuthMode] = useState<'login' | 'register'>(() =>
+    window.location.hash === '#register' ? 'register' : 'login',
+  );
   const [policyTab, setPolicyTab] = useState<PolicyTab>(initialRoute.policyTab);
   const [searchOpen, setSearchOpen] = useState(false);
   const [portalFlash, setPortalFlash] = useState(false);
+
+  // Keep active product view synchronized if live DB updates price or availability
+  useEffect(() => {
+    setRoute((prev) => {
+      if (prev.view !== 'product' || !prev.product) return prev;
+      const latest = products.find(
+        (p) => p.id === prev.product!.id || p.slug === prev.product!.slug,
+      );
+      if (!latest || latest === prev.product) return prev;
+      return { ...prev, product: latest };
+    });
+  }, [products]);
 
   const handleLoadComplete = useCallback(() => {
     setLoaded(true);
@@ -208,11 +232,12 @@ function Storefront() {
 
   useEffect(() => {
     const onHistoryChange = () => {
-      const parsed = parseHashRoute();
+      const parsed = parseHashRoute(products);
       setRoute({ view: parsed.view, product: parsed.product });
       setActiveCategory(parsed.category);
       setActiveCollection(parsed.collection);
       setAccountTab(parsed.accountTab);
+      setAccountAuthMode(window.location.hash === '#register' ? 'register' : 'login');
       setPolicyTab(parsed.policyTab);
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
@@ -223,7 +248,7 @@ function Storefront() {
       window.removeEventListener('popstate', onHistoryChange);
       window.removeEventListener('hashchange', onHistoryChange);
     };
-  }, []);
+  }, [products]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -376,21 +401,20 @@ function Storefront() {
           </motion.div>
         </AnimatePresence>
       ) : (
-        <div className="nyx-inner-shell nyx-page-3d-stage pt-16 lg:pt-[72px]">
+        <div className="nyx-inner-shell pt-16 lg:pt-[72px]">
           <InnerAnnouncementBar />
           <AnimatePresence mode="wait">
 
         {route.view === 'catalogue' && (
           <motion.div
             key="view-catalogue"
-            initial={{ opacity: 0, scale: portalFlash ? 1.04 : 0.99, rotateY: portalFlash ? 0 : 2.8, x: portalFlash ? 0 : 18 }}
-            animate={{ opacity: 1, scale: 1, rotateY: 0, x: 0 }}
-            exit={{ opacity: 0, rotateY: -2, x: -14 }}
-            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-            style={{ transformOrigin: '50% 24%' }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           >
             <CataloguePage
-              products={SAMPLE_PRODUCTS}
+              products={products}
               activeCategory={activeCategory}
               activeCollection={activeCollection}
               onCategoryChange={handleCategoryChange}
@@ -409,14 +433,14 @@ function Storefront() {
         {route.view === 'account' && (
           <motion.div
             key="view-account"
-            initial={{ opacity: 0, rotateY: 2.8, x: 18 }}
-            animate={{ opacity: 1, rotateY: 0, x: 0 }}
-            exit={{ opacity: 0, rotateY: -2, x: -14 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            style={{ transformOrigin: '50% 24%' }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           >
             <AccountPage
               activeTab={accountTab}
+              initialAuthMode={accountAuthMode}
               onTabChange={handleGoAccount}
               onGoHome={handleGoHome}
               onGoCatalogue={(cat) => handleGoCatalogue(cat || 'all')}
@@ -431,11 +455,10 @@ function Storefront() {
         {route.view === 'about' && (
           <motion.div
             key="view-about"
-            initial={{ opacity: 0, rotateY: 2.8, x: 18 }}
-            animate={{ opacity: 1, rotateY: 0, x: 0 }}
-            exit={{ opacity: 0, rotateY: -2, x: -14 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            style={{ transformOrigin: '50% 24%' }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           >
             <AboutPage
               onGoHome={handleGoHome}
@@ -452,11 +475,10 @@ function Storefront() {
         {route.view === 'contact' && (
           <motion.div
             key="view-contact"
-            initial={{ opacity: 0, rotateY: 2.8, x: 18 }}
-            animate={{ opacity: 1, rotateY: 0, x: 0 }}
-            exit={{ opacity: 0, rotateY: -2, x: -14 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            style={{ transformOrigin: '50% 24%' }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           >
             <ContactPage
               onGoHome={handleGoHome}
@@ -473,11 +495,10 @@ function Storefront() {
         {route.view === 'policies' && (
           <motion.div
             key="view-policies"
-            initial={{ opacity: 0, rotateY: 2.8, x: 18 }}
-            animate={{ opacity: 1, rotateY: 0, x: 0 }}
-            exit={{ opacity: 0, rotateY: -2, x: -14 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            style={{ transformOrigin: '50% 24%' }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           >
             <PoliciesPage
               activeTab={policyTab}
@@ -496,11 +517,10 @@ function Storefront() {
         {route.view === 'product' && route.product && (
           <motion.div
             key={`view-product-${route.product.id}`}
-            initial={{ opacity: 0, rotateY: 2.8, scale: 0.99, x: 18 }}
-            animate={{ opacity: 1, rotateY: 0, scale: 1, x: 0 }}
-            exit={{ opacity: 0, rotateY: -2, x: -14 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            style={{ transformOrigin: '50% 24%' }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           >
             <ProductDetailPage
               product={route.product}
@@ -515,11 +535,10 @@ function Storefront() {
         {route.view === 'cart' && (
           <motion.div
             key="view-cart"
-            initial={{ opacity: 0, rotateY: 2.8, x: 18 }}
-            animate={{ opacity: 1, rotateY: 0, x: 0 }}
-            exit={{ opacity: 0, rotateY: -2, x: -14 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            style={{ transformOrigin: '50% 24%' }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           >
             <CartPage
               onGoHome={handleGoHome}
@@ -537,11 +556,10 @@ function Storefront() {
         {route.view === 'checkout' && (
           <motion.div
             key="view-checkout"
-            initial={{ opacity: 0, rotateY: 2.8, x: 18 }}
-            animate={{ opacity: 1, rotateY: 0, x: 0 }}
-            exit={{ opacity: 0, rotateY: -2, x: -14 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            style={{ transformOrigin: '50% 24%' }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           >
             <CheckoutPage
               onGoHome={handleGoHome}
@@ -560,7 +578,7 @@ function Storefront() {
 
       <SearchOverlay
         open={searchOpen}
-        products={SAMPLE_PRODUCTS}
+        products={products}
         onClose={() => setSearchOpen(false)}
         onSelectProduct={handleSelectProduct}
         onSelectCategory={(cat) => handleGoCatalogue(cat)}
@@ -572,13 +590,45 @@ function Storefront() {
 }
 
 export default function App() {
+  const [adminMode, setAdminMode] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? isAdminPathname(window.location.pathname) : false,
+  );
+
+  useEffect(() => {
+    const syncAdminMode = () => {
+      setAdminMode(isAdminPathname(window.location.pathname));
+    };
+    window.addEventListener('popstate', syncAdminMode);
+    return () => window.removeEventListener('popstate', syncAdminMode);
+  }, []);
+
+  if (adminMode) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <Suspense
+          fallback={
+            <div className="flex min-h-[100svh] items-center justify-center bg-[#07080B] text-[#ECEEF4]">
+              <p className="font-mono-archive text-xs tracking-[0.22em] text-[#9BA4B8] uppercase">
+                Loading Admin Portal…
+              </p>
+            </div>
+          }
+        >
+          <LazyAdminApp />
+        </Suspense>
+      </MotionConfig>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion="user">
-      <DemoCustomerProvider>
-        <CartProvider>
-          <Storefront />
-        </CartProvider>
-      </DemoCustomerProvider>
+      <AuthProvider>
+        <ProductsProvider>
+          <CartProvider>
+            <Storefront />
+          </CartProvider>
+        </ProductsProvider>
+      </AuthProvider>
     </MotionConfig>
   );
 }

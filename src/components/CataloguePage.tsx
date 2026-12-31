@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Search, ShoppingBag, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCart } from '../context/CartContext';
+import { isProductInStock } from '../context/ProductsContext';
 import {
   ACCESSORY_CATEGORIES,
   filterAndSortProducts,
@@ -10,6 +11,7 @@ import {
   SORT_OPTIONS,
   STOCK_FILTER_OPTIONS,
 } from '../data/inventory';
+import { selectCuratedBestSellers } from '../lib/bestSellers';
 import type {
   AccessoryCategoryId,
   AccountTab,
@@ -131,6 +133,11 @@ export function CataloguePage({
     }
     return filtered;
   }, [products, activeCategory, activeCollection, stockFilter, priceRangeId, searchQuery, sortBy]);
+
+  const curatedBestSellers = useMemo(
+    () => selectCuratedBestSellers(products, 7),
+    [products],
+  );
 
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = { all: products.length };
@@ -266,10 +273,15 @@ export function CataloguePage({
         </div>
       </div>
 
-      {/* Signature Archive Selection (auto-hidden when category is empty) */}
+      {/* Curated 5–7 Best Sellers 3D Rotating Wheel */}
       <ProductWheel3D
-        products={visibleProducts}
-        categoryLabel={getCategoryLabel(activeCategory)}
+        products={curatedBestSellers}
+        categoryLabel="Best Sellers"
+        title="Best Sellers"
+        minimalHeader
+        autoRotate
+        autoRotateSpeed={8.5}
+        openOnCardClick
         onSelectProduct={onSelectProduct}
       />
 
@@ -452,7 +464,7 @@ export function CataloguePage({
                 className="grid grid-cols-2 gap-x-3.5 gap-y-9 sm:gap-x-6 sm:gap-y-12 xl:grid-cols-3"
               >
                 {visibleProducts.map((product, cardIdx) => {
-                  const inStock = product.sampleStock > 0;
+                  const inStock = isProductInStock(product);
                   const glareTone = (['chrome', 'ice', 'wine'] as const)[cardIdx % 3];
                   return (
                     <article

@@ -158,7 +158,7 @@ const FAQS = [
   },
   {
     q: 'Do you offer shipping across India?',
-    a: 'Yes — free shipping applies above ₹999 with Pan India delivery.',
+    a: 'Yes — Pan India delivery is available with a fixed delivery charge of ₹99 per product.',
   },
 ];
 
@@ -408,8 +408,8 @@ const POLICY_COPY: Record<
     updated: 'Updated December 2026',
     sections: [
       {
-        heading: 'Standard & Express Shipping',
-        text: 'Free standard shipping applies on orders above ₹999 with Pan India delivery. Applicable shipping options are displayed during bag and checkout review.',
+        heading: 'Delivery Charges',
+        text: 'A fixed delivery charge of ₹99 applies per product quantity with Pan India delivery. Product subtotal, total delivery charges, and final payable amount are shown clearly in your bag and at checkout.',
       },
       {
         heading: 'Order Tracking',

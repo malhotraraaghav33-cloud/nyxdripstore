@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
 import { Menu, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useCart } from '../context/CartContext';
-import { useDemoCustomer } from '../context/DemoCustomerContext';
+import { useAuth } from '../context/AuthContext';
 import type { AccountTab, AppView } from '../types/store';
 
 interface NavbarProps {
@@ -27,7 +27,7 @@ export function Navbar({
   onOpenSearch,
 }: NavbarProps) {
   const { itemCount, openDrawer } = useCart();
-  const { isSignedIn, profile } = useDemoCustomer();
+  const { isSignedIn, profile } = useAuth();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const bagControls = useAnimationControls();

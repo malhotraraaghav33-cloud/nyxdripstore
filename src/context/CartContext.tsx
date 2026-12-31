@@ -7,7 +7,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { getProductById } from '../data/inventory';
+import {
+  DELIVERY_CHARGE_PER_PRODUCT,
+  calculateDeliveryCharge,
+  calculateOrderTotals,
+  validateDiscountCode,
+} from '../lib/pricing';
+import { isProductInStock, useProducts } from './ProductsContext';
 import type {
   AppliedCoupon,
   AppliedReferral,
@@ -18,30 +24,7 @@ import type {
 
 const STORAGE_KEY = 'nyxdripstore_demo_cart_v1';
 
-export const FREE_SHIPPING_THRESHOLD = 1000;
-export const STANDARD_SHIPPING_FEE = 35;
-export const EXPRESS_SHIPPING_FEE = 65;
-
-export const DEMO_COUPONS: Record<string, AppliedCoupon> = {
-  NYX10: {
-    code: 'NYX10',
-    label: '10% off subtotal (demo)',
-    type: 'percent',
-    value: 10,
-  },
-  CHROME15: {
-    code: 'CHROME15',
-    label: '15% off archive pieces (demo)',
-    type: 'percent',
-    value: 15,
-  },
-  FREESHIP: {
-    code: 'FREESHIP',
-    label: 'Complimentary standard shipping (demo)',
-    type: 'freeship',
-    value: 0,
-  },
-};
+export { DELIVERY_CHARGE_PER_PRODUCT };
 
 interface CartLineItem {
   product: Product;
@@ -59,11 +42,11 @@ interface CartContextValue {
   setShippingTier: (tier: ShippingTier) => void;
   appliedCoupon: AppliedCoupon | null;
   couponDiscount: number;
-  applyCoupon: (rawCode: string) => { ok: boolean; message: string };
+  applyCoupon: (rawCode: string, customerEmail?: string) => Promise<{ ok: boolean; message: string }>;
   removeCoupon: () => void;
   appliedReferral: AppliedReferral | null;
   referralDiscount: number;
-  applyReferral: (rawCode: string) => { ok: boolean; message: string };
+  applyReferral: (rawCode: string, customerEmail?: string) => Promise<{ ok: boolean; message: string }>;
   removeReferral: () => void;
   shippingCost: number;
   totalAmount: number;
@@ -101,6 +84,7 @@ function readInitialCart(): CartItem[] {
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const { getProductById } = useProducts();
   const [items, setItems] = useState<CartItem[]>(readInitialCart);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -117,6 +101,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [items]);
 
   useEffect(() => {
+    if (items.length === 0) {
+      setAppliedCoupon(null);
+      setAppliedReferral(null);
+    }
+  }, [items.length]);
+
+  useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(null), 2600);
     return () => window.clearTimeout(timer);
@@ -129,13 +120,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const addItem = useCallback(
     (productId: string, variant?: string, quantity = 1, openAfterAdd = false) => {
       const product = getProductById(productId);
-      if (!product || product.sampleStock <= 0) {
-        setNotice('This sample edition is currently out of stock.');
+      if (!product || !isProductInStock(product)) {
+        setNotice('This item is currently out of stock.');
         return;
       }
 
       const chosenVariant = variant || product.variants[0] || 'One Size';
-      const safeQty = Math.max(1, Math.min(quantity, product.sampleStock));
+      const maxPerOrder = Math.max(1, Math.min(product.sampleStock || 10, 10));
+      const safeQty = Math.max(1, Math.min(quantity, maxPerOrder));
 
       setItems((prev) => {
         const idx = prev.findIndex(
@@ -145,17 +137,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
           return [...prev, { productId, variant: chosenVariant, quantity: safeQty }];
         }
         const next = [...prev];
-        const merged = Math.min(product.sampleStock, next[idx].quantity + safeQty);
+        const merged = Math.min(maxPerOrder, next[idx].quantity + safeQty);
         next[idx] = { ...next[idx], quantity: merged };
         return next;
       });
 
-      setNotice(`Added ${product.name} (${chosenVariant})`);
+      setNotice(`Added ${product.name}`);
       if (openAfterAdd) {
         setIsDrawerOpen(true);
       }
     },
-    [],
+    [getProductById],
   );
 
   const removeItem = useCallback((productId: string, variant: string) => {
@@ -176,7 +168,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const clamped = Math.min(quantity, Math.max(1, product.sampleStock));
+      const maxPerOrder = Math.max(1, Math.min(product.sampleStock || 10, 10));
+      const clamped = Math.min(quantity, maxPerOrder);
       setItems((prev) =>
         prev.map((item) =>
           item.productId === productId && item.variant === variant
@@ -185,7 +178,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         ),
       );
     },
-    [],
+    [getProductById],
   );
 
   const clearCart = useCallback(() => {
@@ -194,45 +187,47 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setAppliedReferral(null);
   }, []);
 
-  const applyCoupon = useCallback((rawCode: string) => {
-    const normalized = rawCode.trim().toUpperCase();
-    if (!normalized) {
-      return { ok: false, message: 'Enter a promo code to apply discount.' };
-    }
-    const found = DEMO_COUPONS[normalized];
-    if (!found) {
-      return {
-        ok: false,
-        message: 'Demo code not recognized. Try NYX10, CHROME15, or FREESHIP.',
-      };
-    }
-    setAppliedCoupon(found);
-    return { ok: true, message: `${found.code} applied — ${found.label}.` };
-  }, []);
+  const applyCoupon = useCallback(
+    async (rawCode: string, customerEmail?: string): Promise<{ ok: boolean; message: string }> => {
+      const normalized = rawCode.trim().toUpperCase();
+      if (!normalized) {
+        return { ok: false, message: 'Please enter a discount code.' };
+      }
+
+      const res = await validateDiscountCode(normalized, items, customerEmail);
+      if (!res.ok || !res.code) {
+        return { ok: false, message: res.message };
+      }
+
+      setAppliedCoupon({
+        code: res.code,
+        label:
+          res.discountType === 'fixed'
+            ? `₹${res.discountValue ?? res.discountAmount ?? 0} OFF`
+            : `${res.discountValue ?? 0}% OFF`,
+        type: res.discountType === 'fixed' ? 'fixed' : 'percent',
+        value: res.discountValue ?? 0,
+        discountAmount: res.discountAmount ?? 0,
+        maxDiscountAmount: res.maxDiscountAmount ?? null,
+        minOrderAmount: res.minOrderAmount ?? 0,
+        verifiedByBackend: true,
+      });
+
+      return { ok: true, message: res.message };
+    },
+    [items],
+  );
 
   const removeCoupon = useCallback(() => {
     setAppliedCoupon(null);
   }, []);
 
-  const applyReferral = useCallback((rawCode: string) => {
-    const normalized = rawCode.trim().toUpperCase();
-    if (!normalized) {
-      return { ok: false, message: 'Enter a friend referral code (e.g. REF-NYX25).' };
-    }
-    if (!/^(REF-|NYX-)[A-Z0-9]{3,}$/.test(normalized)) {
-      return {
-        ok: false,
-        message: 'Enter a valid demo referral format such as REF-NYX25 or NYX-KAI09.',
-      };
-    }
-    const referral: AppliedReferral = {
-      code: normalized,
-      label: '$25 referral welcome credit (demo)',
-      discountAmount: 25,
-    };
-    setAppliedReferral(referral);
-    return { ok: true, message: `Referral ${normalized} applied.` };
-  }, []);
+  const applyReferral = useCallback(
+    async (rawCode: string, customerEmail?: string): Promise<{ ok: boolean; message: string }> => {
+      return applyCoupon(rawCode, customerEmail);
+    },
+    [applyCoupon],
+  );
 
   const removeReferral = useCallback(() => {
     setAppliedReferral(null);
@@ -251,7 +246,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         };
       })
       .filter((entry): entry is CartLineItem => entry !== null);
-  }, [items]);
+  }, [items, getProductById]);
 
   const itemCount = useMemo(
     () => lineItems.reduce((sum, entry) => sum + entry.quantity, 0),
@@ -264,8 +259,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
   );
 
   const couponDiscount = useMemo(() => {
-    if (!appliedCoupon || appliedCoupon.type !== 'percent' || subtotal <= 0) return 0;
-    return Math.round((subtotal * appliedCoupon.value) / 100);
+    if (!appliedCoupon || subtotal <= 0) return 0;
+    if (appliedCoupon.minOrderAmount && subtotal < appliedCoupon.minOrderAmount) return 0;
+    if (appliedCoupon.type === 'fixed') {
+      return Math.max(0, Math.min(subtotal, Math.round(appliedCoupon.discountAmount ?? appliedCoupon.value)));
+    }
+    if (appliedCoupon.type === 'percent') {
+      let computed = Math.floor((subtotal * appliedCoupon.value) / 100);
+      if (appliedCoupon.maxDiscountAmount !== null && appliedCoupon.maxDiscountAmount !== undefined) {
+        computed = Math.min(computed, appliedCoupon.maxDiscountAmount);
+      }
+      return Math.max(0, Math.min(subtotal, computed));
+    }
+    return 0;
   }, [appliedCoupon, subtotal]);
 
   const referralDiscount = useMemo(() => {
@@ -274,16 +280,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [appliedReferral, subtotal, couponDiscount]);
 
   const shippingCost = useMemo(() => {
-    if (subtotal <= 0) return 0;
-    if (shippingTier === 'express') return EXPRESS_SHIPPING_FEE;
-    if (subtotal >= FREE_SHIPPING_THRESHOLD || appliedCoupon?.type === 'freeship') return 0;
-    return STANDARD_SHIPPING_FEE;
-  }, [subtotal, shippingTier, appliedCoupon]);
+    if (subtotal <= 0 || itemCount <= 0) return 0;
+    return calculateDeliveryCharge(itemCount);
+  }, [subtotal, itemCount]);
 
   const totalAmount = useMemo(() => {
-    if (subtotal <= 0) return 0;
-    return Math.max(0, subtotal - couponDiscount - referralDiscount) + shippingCost;
-  }, [subtotal, couponDiscount, referralDiscount, shippingCost]);
+    return calculateOrderTotals({
+      subtotal,
+      itemCount,
+      discountAmount: couponDiscount + referralDiscount,
+    }).finalPayableAmount;
+  }, [subtotal, itemCount, couponDiscount, referralDiscount]);
 
   const value = useMemo<CartContextValue>(
     () => ({

@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { Check, Mail } from 'lucide-react';
 import { useState } from 'react';
-import { useDemoCustomer } from '../context/DemoCustomerContext';
+import { useAuth } from '../context/AuthContext';
 import { OFFICIAL_CONTACT } from '../data/contact';
 import type { AccessoryCategoryId, AccountTab, PolicyTab } from '../types/store';
 import { SocialLinks } from './SocialLinks';
@@ -39,7 +39,7 @@ export function Footer({
   onGoPolicies,
   hideNewsletter = false,
 }: FooterProps) {
-  const { newsletterEmail, subscribeNewsletter } = useDemoCustomer();
+  const { newsletterEmail, subscribeNewsletter } = useAuth();
   const [emailInput, setEmailInput] = useState('');
   const [emailError, setEmailError] = useState('');
 
@@ -138,7 +138,7 @@ export function Footer({
               </address>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[10.5px] tracking-[0.18em] text-[#C8CDD6] uppercase">
-              <span>Free Shipping Above ₹999</span>
+              <span>₹99 Delivery Per Product</span>
               <span aria-hidden="true" className="text-[#5C6270]">·</span>
               <span>Pan India Delivery</span>
             </div>

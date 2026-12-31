@@ -1,11 +1,9 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useEffect } from 'react';
-import { useCart } from '../context/CartContext';
+import { DELIVERY_CHARGE_PER_PRODUCT, useCart } from '../context/CartContext';
 import { formatPrice } from '../data/inventory';
 import { SafeImage } from './SafeImage';
-
-const FREE_SHIPPING_THRESHOLD = 1000;
 
 interface CartDrawerProps {
   onGoCartPage: () => void;
@@ -13,8 +11,17 @@ interface CartDrawerProps {
 }
 
 export function CartDrawer({ onGoCartPage, onGoCheckout }: CartDrawerProps) {
-  const { isDrawerOpen, closeDrawer, lineItems, itemCount, subtotal, updateQuantity, removeItem } =
-    useCart();
+  const {
+    isDrawerOpen,
+    closeDrawer,
+    lineItems,
+    itemCount,
+    subtotal,
+    shippingCost,
+    totalAmount,
+    updateQuantity,
+    removeItem,
+  } = useCart();
 
   useEffect(() => {
     if (!isDrawerOpen) return;
@@ -30,8 +37,6 @@ export function CartDrawer({ onGoCartPage, onGoCheckout }: CartDrawerProps) {
       window.removeEventListener('keydown', onKey);
     };
   }, [isDrawerOpen, closeDrawer]);
-
-  const remainingForFreeShip = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
 
   return (
     <AnimatePresence>
@@ -95,21 +100,13 @@ export function CartDrawer({ onGoCartPage, onGoCheckout }: CartDrawerProps) {
                 </div>
               ) : (
                 <>
-                  {/* Free shipping hairline progress */}
+                  {/* Delivery info note */}
                   <div className="mb-6 border-b border-[#34363A]/65 pb-4">
-                    <p className="text-xs text-[#898B91] tabular-nums">
-                      {remainingForFreeShip > 0
-                        ? `Add ${formatPrice(remainingForFreeShip)} more for complimentary demo courier.`
-                        : 'Complimentary demo courier unlocked.'}
+                    <p className="text-xs text-[#9EA5B0] tabular-nums">
+                      Delivery charge: {formatPrice(DELIVERY_CHARGE_PER_PRODUCT)} per product (
+                      {itemCount} × {formatPrice(DELIVERY_CHARGE_PER_PRODUCT)} ={' '}
+                      {formatPrice(shippingCost)}).
                     </p>
-                    <div className="mt-2.5 h-[1px] w-full bg-[#34363A]">
-                      <div
-                        className="h-full bg-gradient-to-r from-[#898B91] via-[#E8E4DC] to-[#752F42] transition-all duration-300"
-                        style={{
-                          width: `${Math.min(100, (subtotal / FREE_SHIPPING_THRESHOLD) * 100)}%`,
-                        }}
-                      />
-                    </div>
                   </div>
 
                   {/* Item list */}
@@ -120,7 +117,7 @@ export function CartDrawer({ onGoCartPage, onGoCheckout }: CartDrawerProps) {
                         className="flex gap-4 py-5 first:pt-0"
                       >
                         <div
-                          className={`h-24 w-[72px] shrink-0 overflow-hidden border border-[#B8C4DA]/20 ${
+                          className={`aspect-[4/3] w-24 shrink-0 overflow-hidden border border-[#B8C4DA]/20 ${
                             product.gallery[0]?.surface === 'light' ? 'bg-white' : 'bg-[#030304]'
                           }`}
                         >
@@ -128,9 +125,7 @@ export function CartDrawer({ onGoCartPage, onGoCheckout }: CartDrawerProps) {
                             src={product.thumbnail || product.image}
                             alt={product.name}
                             objectPosition={product.imagePosition}
-                            className={`h-full w-full ${
-                              product.gallery[0]?.fit === 'contain' ? 'object-contain p-1.5' : 'object-cover'
-                            }`}
+                            className="h-full w-full object-contain p-1.5"
                           />
                         </div>
 
@@ -169,7 +164,7 @@ export function CartDrawer({ onGoCartPage, onGoCheckout }: CartDrawerProps) {
                               </span>
                               <button
                                 type="button"
-                                disabled={quantity >= product.sampleStock}
+                                disabled={quantity >= Math.max(1, Math.min(product.sampleStock || 10, 10))}
                                 onClick={() => updateQuantity(product.id, variant, quantity + 1)}
                                 aria-label="Increase quantity"
                                 className="flex h-full w-7 cursor-pointer items-center justify-center text-[#898B91] hover:text-[#E8E4DC] disabled:cursor-not-allowed disabled:opacity-35"
@@ -193,15 +188,26 @@ export function CartDrawer({ onGoCartPage, onGoCheckout }: CartDrawerProps) {
             {/* Footer actions */}
             {lineItems.length > 0 && (
               <div className="shrink-0 border-t border-[#34363A] bg-[#101012] px-6 py-5">
-                <div className="flex items-baseline justify-between">
-                  <span className="text-xs tracking-[0.16em] text-[#898B91]">Subtotal</span>
-                  <span className="font-mono-archive text-lg text-[#E8E4DC]">
-                    {formatPrice(subtotal)}
+                <div className="space-y-2 text-xs">
+                  <div className="flex justify-between text-[#BFC2C7]">
+                    <span>Product Subtotal</span>
+                    <span className="font-mono-archive tabular-nums">{formatPrice(subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between text-[#BFC2C7]">
+                    <span>
+                      Delivery ({itemCount} × {formatPrice(DELIVERY_CHARGE_PER_PRODUCT)})
+                    </span>
+                    <span className="font-mono-archive tabular-nums">
+                      {formatPrice(shippingCost)}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-3 flex items-baseline justify-between border-t border-[#34363A]/75 pt-3">
+                  <span className="text-xs tracking-[0.16em] text-[#9EA5B0] uppercase">Total</span>
+                  <span className="font-mono-archive text-lg text-[#E8E4DC] tabular-nums">
+                    {formatPrice(totalAmount)}
                   </span>
                 </div>
-                <p className="mt-1.5 text-[11px] text-[#898B91]">
-                  Shipping calculated at checkout.
-                </p>
 
                 <div className="mt-5 flex flex-col gap-2.5">
                   <button

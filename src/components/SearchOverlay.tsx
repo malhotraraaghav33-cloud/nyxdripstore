@@ -169,13 +169,13 @@ export function SearchOverlay({
                         }}
                         className="group flex cursor-pointer flex-col text-left"
                       >
-                        <div className="aspect-[3/4] w-full overflow-hidden border border-[#34363A] bg-[#141518] transition-colors group-hover:border-[#C8CDD6]">
+                        <div className="aspect-[4/3] w-full overflow-hidden border border-[#34363A] bg-[#030304] transition-colors group-hover:border-[#C8CDD6]">
                           <SafeImage
                             src={product.image}
                             alt={product.name}
                             objectPosition={product.imagePosition}
                             fallbackTitle={product.name}
-                            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                            className="h-full w-full object-contain p-2 transition-transform duration-500 group-hover:scale-[1.04]"
                           />
                         </div>
                         <span className="mt-2.5 text-[10px] tracking-[0.14em] text-[#898B91] uppercase">

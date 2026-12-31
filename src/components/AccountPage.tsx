@@ -1,27 +1,34 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Check,
-  Copy,
-  Gift,
   LogOut,
   MapPin,
   Package,
   Pencil,
   Plus,
+  RefreshCw,
+  ShieldCheck,
   Trash2,
   User,
-  Wallet,
 } from 'lucide-react';
-import { useState } from 'react';
-import { useDemoCustomer } from '../context/DemoCustomerContext';
+import { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useProducts } from '../context/ProductsContext';
 import { formatPrice } from '../data/inventory';
-import type { AccessoryCategoryId, AccountTab, PolicyTab, SavedAddress } from '../types/store';
+import type {
+  AccessoryCategoryId,
+  AccountTab,
+  AdminProductRow,
+  PolicyTab,
+  SavedAddress,
+} from '../types/store';
 import { Footer } from './Footer';
 import { SafeImage } from './SafeImage';
 import { TiltCard3D } from './TiltCard3D';
 
 interface AccountPageProps {
   activeTab: AccountTab;
+  initialAuthMode?: 'login' | 'register';
   onTabChange: (tab: AccountTab) => void;
   onGoHome: () => void;
   onGoCatalogue: (category?: AccessoryCategoryId) => void;
@@ -34,9 +41,7 @@ interface AccountPageProps {
 const ACCOUNT_TABS: { id: AccountTab; label: string; icon: typeof User }[] = [
   { id: 'profile', label: 'Profile', icon: User },
   { id: 'addresses', label: 'Addresses', icon: MapPin },
-  { id: 'orders', label: 'Orders & Tracking', icon: Package },
-  { id: 'refer', label: 'Refer & Earn', icon: Gift },
-  { id: 'wallet', label: 'Reward Wallet', icon: Wallet },
+  { id: 'orders', label: 'Orders', icon: Package },
 ];
 
 const EMPTY_ADDR: Omit<SavedAddress, 'id'> = {
@@ -46,12 +51,13 @@ const EMPTY_ADDR: Omit<SavedAddress, 'id'> = {
   address: '',
   city: '',
   postalCode: '',
-  country: 'United States',
+  country: 'India',
   isDefault: false,
 };
 
 export function AccountPage({
   activeTab,
+  initialAuthMode = 'login',
   onTabChange,
   onGoHome,
   onGoCatalogue,
@@ -61,36 +67,46 @@ export function AccountPage({
   onGoPolicies,
 }: AccountPageProps) {
   const {
+    isConfigured,
+    authLoading,
     isSignedIn,
+    isAdmin,
     profile,
     addresses,
     orders,
-    rewardBalance,
-    rewardLedger,
-    referralCount,
-    signInDemo,
-    registerDemo,
-    signOutDemo,
+    signIn,
+    signUp,
+    signOut,
     updateProfile,
     addAddress,
     updateAddress,
     deleteAddress,
     setDefaultAddress,
-    redeemSampleReward,
-  } = useDemoCustomer();
+  } = useAuth();
+  const { fetchAdminProducts, updateAdminProduct } = useProducts();
 
   // Auth form state
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register'>(initialAuthMode);
   const [authName, setAuthName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPhone, setAuthPhone] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [authAccountNotFound, setAuthAccountNotFound] = useState(false);
+  const [authSuccess, setAuthSuccess] = useState('');
+
+  useEffect(() => {
+    setAuthMode(initialAuthMode);
+    setAuthError('');
+    setAuthAccountNotFound(false);
+  }, [initialAuthMode]);
 
   // Profile form state
   const [editName, setEditName] = useState(profile.fullName);
   const [editPhone, setEditPhone] = useState(profile.phone);
-  const [profileSaved, setProfileSaved] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileNotice, setProfileNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Address form state
   const [addrFormOpen, setAddrFormOpen] = useState(false);
@@ -99,45 +115,139 @@ export function AccountPage({
   const [addrError, setAddrError] = useState('');
 
   // Orders expand state
-  const [expandedOrderRef, setExpandedOrderRef] = useState<string | null>(orders[0]?.orderRef || null);
+  const [expandedOrderRef, setExpandedOrderRef] = useState<string | null>(null);
 
-  // Refer & Earn state
-  const [copiedKey, setCopiedKey] = useState<'code' | 'link' | null>(null);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteMessage, setInviteMessage] = useState('');
+  // Verified Admin inventory state (visible ONLY when DB profile role === 'admin')
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [adminProducts, setAdminProducts] = useState<AdminProductRow[]>([]);
+  const [adminDrafts, setAdminDrafts] = useState<
+    Record<string, { price: string; stock_quantity: string }>
+  >({});
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminSavingId, setAdminSavingId] = useState<string | null>(null);
+  const [adminNotice, setAdminNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // Reward wallet state
-  const [walletNotice, setWalletNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    setEditName(profile.fullName);
+    setEditPhone(profile.phone);
+  }, [profile.fullName, profile.phone]);
 
-  const shareUrl = `https://nyxdrip.example/ref/${profile.referralCode}`;
+  useEffect(() => {
+    if (orders.length > 0 && !expandedOrderRef) {
+      setExpandedOrderRef(orders[0].orderRef);
+    }
+  }, [orders, expandedOrderRef]);
 
-  const handleAuthSubmit = (e: React.FormEvent) => {
+  const loadAdminInventory = useCallback(async () => {
+    if (!isAdmin) return;
+    setAdminLoading(true);
+    setAdminNotice(null);
+    const { data, error } = await fetchAdminProducts();
+    setAdminLoading(false);
+    if (error) {
+      setAdminNotice({ ok: false, text: error });
+      return;
+    }
+    setAdminProducts(data);
+    const nextDrafts: Record<string, { price: string; stock_quantity: string }> = {};
+    for (const row of data) {
+      nextDrafts[row.id] = {
+        price: String(row.price),
+        stock_quantity: String(row.stock_quantity),
+      };
+    }
+    setAdminDrafts(nextDrafts);
+  }, [isAdmin, fetchAdminProducts]);
+
+  useEffect(() => {
+    if (isAdmin && adminOpen && adminProducts.length === 0) {
+      void loadAdminInventory();
+    }
+  }, [isAdmin, adminOpen, adminProducts.length, loadAdminInventory]);
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!authEmail.trim() || !authPassword.trim()) {
-      setAuthError('Please enter your email address and password to continue.');
-      return;
-    }
-    if (authMode === 'register' && !authName.trim()) {
-      setAuthError('Please enter your full name to create an account.');
-      return;
-    }
     setAuthError('');
-    if (authMode === 'register') {
-      registerDemo(authName, authEmail, authPhone);
-      setEditName(authName.trim());
-      setEditPhone(authPhone.trim());
-    } else {
-      signInDemo(authEmail);
+    setAuthAccountNotFound(false);
+    setAuthSuccess('');
+
+    const trimmedEmail = authEmail.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setAuthError('Please enter a valid email address.');
+      return;
     }
-    setAuthPassword('');
+    if (!authPassword) {
+      setAuthError('Please enter your password to continue.');
+      return;
+    }
+    if (authMode === 'register') {
+      if (authName.trim().length < 2) {
+        setAuthError('Please enter your full name to create an account.');
+        return;
+      }
+      if (authPassword.length < 8) {
+        setAuthError('Password must be at least 8 characters long.');
+        return;
+      }
+    }
+
+    setAuthBusy(true);
+    try {
+      if (authMode === 'register') {
+        const res = await signUp(authName, trimmedEmail, authPassword, authPhone);
+        if (!res.ok) {
+          setAuthError(res.message);
+        } else {
+          setAuthSuccess(res.message);
+          setAuthEmail(trimmedEmail.toLowerCase());
+          setAuthName('');
+          setAuthPhone('');
+          setAuthPassword('');
+          setAuthMode('login');
+        }
+      } else {
+        const res = await signIn(trimmedEmail, authPassword);
+        if (!res.ok) {
+          setAuthError(res.message);
+          setAuthAccountNotFound(Boolean(res.accountNotFound));
+        }
+        setAuthPassword('');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editName.trim()) return;
-    updateProfile({ fullName: editName.trim(), phone: editPhone.trim() });
-    setProfileSaved(true);
-    window.setTimeout(() => setProfileSaved(false), 2400);
+    setProfileBusy(true);
+    setProfileNotice(null);
+    const res = await updateProfile({ fullName: editName.trim(), phone: editPhone.trim() });
+    setProfileBusy(false);
+    setProfileNotice({ ok: res.ok, text: res.message });
+    window.setTimeout(() => setProfileNotice(null), 3000);
+  };
+
+  const handleSaveAdminProduct = async (id: string) => {
+    const draft = adminDrafts[id];
+    if (!draft) return;
+    const price = Number(draft.price);
+    const stockQuantity = Number(draft.stock_quantity);
+    if (!Number.isFinite(price) || price < 0 || !Number.isFinite(stockQuantity) || stockQuantity < 0) {
+      setAdminNotice({ ok: false, text: 'Enter valid non-negative numbers for price and stock.' });
+      return;
+    }
+    setAdminSavingId(id);
+    setAdminNotice(null);
+    const res = await updateAdminProduct(id, { price, stock_quantity: stockQuantity });
+    setAdminSavingId(null);
+    if (!res.ok) {
+      setAdminNotice({ ok: false, text: res.error || 'Unable to update product.' });
+      return;
+    }
+    setAdminNotice({ ok: true, text: 'Product updated and synced to storefront.' });
+    await loadAdminInventory();
   };
 
   const startNewAddress = () => {
@@ -184,30 +294,6 @@ export function AccountPage({
     setEditingAddrId(null);
   };
 
-  const handleCopy = (value: string, kind: 'code' | 'link') => {
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(value).catch(() => {});
-    }
-    setCopiedKey(kind);
-    window.setTimeout(() => setCopiedKey(null), 2000);
-  };
-
-  const handleInviteSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inviteEmail.trim() || !inviteEmail.includes('@')) {
-      setInviteMessage('Enter a valid email address to send a referral invite.');
-      return;
-    }
-    setInviteMessage(`Invite prepared for ${inviteEmail.trim()}.`);
-    setInviteEmail('');
-  };
-
-  const handleRedeem = (amount: number, label: string) => {
-    const res = redeemSampleReward(amount, label);
-    setWalletNotice({ ok: res.ok, text: res.message });
-    window.setTimeout(() => setWalletNotice(null), 4000);
-  };
-
   const footerProps = {
     onGoHome,
     onGoCatalogue,
@@ -217,6 +303,19 @@ export function AccountPage({
     onGoContact,
     onGoPolicies,
   };
+
+  const visibleTab: AccountTab =
+    activeTab === 'refer' || activeTab === 'wallet' ? 'profile' : activeTab;
+
+  if (authLoading) {
+    return (
+      <main className="nyx-inner-chamber flex min-h-[70svh] items-center justify-center pt-16 text-[#ECEEF4]">
+        <p className="font-mono-archive text-xs tracking-[0.22em] text-[#9EA5B0] uppercase">
+          Verifying Session…
+        </p>
+      </main>
+    );
+  }
 
   // Signed-out Login / Register Experience
   if (!isSignedIn) {
@@ -242,10 +341,11 @@ export function AccountPage({
                     Client Portal
                   </p>
                   <h2 className="font-display mt-2.5 text-3xl font-normal tracking-[0.06em] text-[#F4F6FA]">
-                    Track Orders, Addresses &amp; Member Rewards
+                    Track Orders &amp; Manage Your Account
                   </h2>
                   <p className="mt-3 max-w-md text-xs leading-relaxed text-[#A8B2C6]">
-                    Sign in with your email to manage orders, saved addresses, and rewards.
+                    Sign in with your email and password to view your profile, saved addresses, and
+                    order history.
                   </p>
                 </div>
               </div>
@@ -262,6 +362,18 @@ export function AccountPage({
                 {authMode === 'login' ? 'Sign In' : 'Create Account'}
               </h1>
 
+              {!isConfigured && (
+                <p
+                  role="status"
+                  className="mt-4 border border-[#8C6D3F]/60 bg-[#2A2112]/50 px-3.5 py-2.5 text-xs leading-relaxed text-[#E8D8B8]"
+                >
+                  Supabase authentication is not configured in this environment yet. Set{' '}
+                  <span className="font-mono-archive">VITE_SUPABASE_URL</span> and{' '}
+                  <span className="font-mono-archive">VITE_SUPABASE_PUBLISHABLE_KEY</span> to enable
+                  real registration and sign in.
+                </p>
+              )}
+
               {/* Login / Register Toggle */}
               <div className="mt-6 grid grid-cols-2 border border-[#34363A] bg-[#0A0B0D]">
                 <button
@@ -269,6 +381,8 @@ export function AccountPage({
                   onClick={() => {
                     setAuthMode('login');
                     setAuthError('');
+                    setAuthAccountNotFound(false);
+                    setAuthSuccess('');
                   }}
                   className={`min-h-[40px] cursor-pointer text-xs tracking-[0.16em] uppercase transition-colors ${
                     authMode === 'login'
@@ -283,6 +397,8 @@ export function AccountPage({
                   onClick={() => {
                     setAuthMode('register');
                     setAuthError('');
+                    setAuthAccountNotFound(false);
+                    setAuthSuccess('');
                   }}
                   className={`min-h-[40px] cursor-pointer text-xs tracking-[0.16em] uppercase transition-colors ${
                     authMode === 'register'
@@ -304,6 +420,7 @@ export function AccountPage({
                       type="text"
                       value={authName}
                       onChange={(e) => setAuthName(e.target.value)}
+                      autoComplete="name"
                       placeholder="Your full name"
                       className="min-h-[44px] w-full border border-[#34363A] bg-[#0A0B0D] px-3.5 text-sm text-[#F5F5F7] placeholder:text-[#898B91]/60 focus:border-[#C8CDD6] focus:outline-none"
                     />
@@ -318,6 +435,7 @@ export function AccountPage({
                     type="email"
                     value={authEmail}
                     onChange={(e) => setAuthEmail(e.target.value)}
+                    autoComplete="email"
                     placeholder="you@example.com"
                     className="min-h-[44px] w-full border border-[#34363A] bg-[#0A0B0D] px-3.5 text-sm text-[#F5F5F7] placeholder:text-[#898B91]/60 focus:border-[#C8CDD6] focus:outline-none"
                   />
@@ -332,7 +450,8 @@ export function AccountPage({
                       type="tel"
                       value={authPhone}
                       onChange={(e) => setAuthPhone(e.target.value)}
-                      placeholder="+1 212 555 0184"
+                      autoComplete="tel"
+                      placeholder="+91 98765 43210"
                       className="min-h-[44px] w-full border border-[#34363A] bg-[#0A0B0D] px-3.5 text-sm text-[#F5F5F7] placeholder:text-[#898B91]/60 focus:border-[#C8CDD6] focus:outline-none"
                     />
                   </label>
@@ -340,29 +459,98 @@ export function AccountPage({
 
                 <label className="block">
                   <span className="mb-1.5 block text-[11px] tracking-[0.16em] text-[#9EA5B0] uppercase">
-                    Password
+                    Password {authMode === 'register' ? '(min. 8 characters)' : ''}
                   </span>
                   <input
                     type="password"
                     value={authPassword}
                     onChange={(e) => setAuthPassword(e.target.value)}
+                    autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                    minLength={authMode === 'register' ? 8 : undefined}
                     placeholder="••••••••"
                     className="min-h-[44px] w-full border border-[#34363A] bg-[#0A0B0D] px-3.5 text-sm text-[#F5F5F7] placeholder:text-[#898B91]/60 focus:border-[#C8CDD6] focus:outline-none"
                   />
                 </label>
 
                 {authError && (
-                  <p role="alert" className="border border-[#752F42] bg-[#461C28]/35 px-3.5 py-2.5 text-xs text-[#F5F5F7]">
-                    {authError}
+                  <div
+                    role="alert"
+                    className="space-y-2 border border-[#752F42] bg-[#461C28]/35 px-3.5 py-2.5 text-xs text-[#F5F5F7]"
+                  >
+                    <p>{authError}</p>
+                    {authAccountNotFound && authMode === 'login' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode('register');
+                          setAuthError('');
+                          setAuthAccountNotFound(false);
+                          setAuthSuccess('');
+                        }}
+                        className="cursor-pointer border-b border-[#E8EDF8]/70 pb-0.5 text-[11px] font-medium tracking-[0.1em] text-[#E8EDF8] uppercase transition-colors hover:border-[#FFFFFF] hover:text-[#FFFFFF]"
+                      >
+                        Go to Register
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {authSuccess && (
+                  <p
+                    role="status"
+                    className="border border-[#B8C4DA]/45 bg-[#161D2A]/75 px-3.5 py-2.5 text-xs text-[#E8EDF8]"
+                  >
+                    {authSuccess}
                   </p>
                 )}
 
                 <button
                   type="submit"
-                  className="nyx-chrome-cta mt-2 min-h-[46px] w-full cursor-pointer text-xs font-medium tracking-[0.2em] uppercase"
+                  disabled={authBusy}
+                  className="nyx-chrome-cta mt-2 min-h-[46px] w-full cursor-pointer text-xs font-medium tracking-[0.2em] uppercase disabled:cursor-not-allowed disabled:opacity-55"
                 >
-                  {authMode === 'login' ? 'Sign In' : 'Create Account'}
+                  {authBusy
+                    ? 'Please wait…'
+                    : authMode === 'login'
+                      ? 'Sign In'
+                      : 'Create Account'}
                 </button>
+
+                <p className="pt-2 text-center text-xs text-[#9EA5B0]">
+                  {authMode === 'login' ? (
+                    <>
+                      New customer?{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode('register');
+                          setAuthError('');
+                          setAuthAccountNotFound(false);
+                          setAuthSuccess('');
+                        }}
+                        className="cursor-pointer border-b border-[#C8CDD6]/50 text-[#F5F5F7] transition-colors hover:border-[#FFFFFF]"
+                      >
+                        Register first
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      Already registered?{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode('login');
+                          setAuthError('');
+                          setAuthAccountNotFound(false);
+                          setAuthSuccess('');
+                        }}
+                        className="cursor-pointer border-b border-[#C8CDD6]/50 text-[#F5F5F7] transition-colors hover:border-[#FFFFFF]"
+                      >
+                        Sign In
+                      </button>
+                    </>
+                  )}
+                </p>
               </form>
             </div>
           </div>
@@ -379,23 +567,173 @@ export function AccountPage({
         {/* Top Welcome Bar */}
         <div className="mb-8 flex flex-col gap-4 border-b border-[#B8C4DA]/16 pb-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[11px] tracking-[0.22em] text-[#98A8C8] uppercase">
-              {profile.tierLabel}
+            <p className="inline-flex items-center gap-1.5 text-[11px] tracking-[0.22em] text-[#98A8C8] uppercase">
+              {isAdmin && <ShieldCheck size={13} strokeWidth={1.6} />}
+              <span>{profile.tierLabel}</span>
             </p>
             <h1 className="font-display nyx-chrome-heading mt-1.5 text-3xl font-normal tracking-[0.06em] sm:text-4xl">
-              Welcome, {profile.fullName}
+              Welcome, {profile.fullName || 'Member'}
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={signOutDemo}
-            className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 self-start border border-[#34363A] px-4 text-xs tracking-[0.14em] text-[#C8CDD6] uppercase transition-colors hover:border-[#C8CDD6] hover:text-[#F5F5F7] sm:self-auto"
-          >
-            <LogOut size={13} strokeWidth={1.5} />
-            <span>Sign Out</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setAdminOpen((prev) => !prev)}
+                className={`inline-flex min-h-[40px] cursor-pointer items-center gap-2 border px-4 text-xs tracking-[0.14em] uppercase transition-colors ${
+                  adminOpen
+                    ? 'border-[#E8EBF0] bg-[#E8EBF0] text-[#090909]'
+                    : 'border-[#8EB0E8]/55 bg-[#121926] text-[#DCE6F8] hover:border-[#DCE6F8]'
+                }`}
+              >
+                <ShieldCheck size={13} strokeWidth={1.6} />
+                <span>{adminOpen ? 'Close Inventory Manager' : 'Manage Inventory'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setAdminOpen(false);
+                void signOut();
+              }}
+              className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 border border-[#34363A] px-4 text-xs tracking-[0.14em] text-[#C8CDD6] uppercase transition-colors hover:border-[#C8CDD6] hover:text-[#F5F5F7]"
+            >
+              <LogOut size={13} strokeWidth={1.5} />
+              <span>Sign Out</span>
+            </button>
+          </div>
         </div>
+
+        {/* Verified Admin Inventory Panel (visible ONLY when DB profiles.role === 'admin') */}
+        <AnimatePresence>
+          {isAdmin && adminOpen && (
+            <motion.section
+              key="admin-inventory-panel"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22 }}
+              className="mb-10 border border-[#8EB0E8]/35 bg-[#0D111A] p-5 sm:p-7"
+            >
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#B8C4DA]/16 pb-4">
+                <div>
+                  <p className="text-[10.5px] tracking-[0.22em] text-[#8EB0E8] uppercase">
+                    Verified Admin · Live Database
+                  </p>
+                  <h2 className="font-display mt-1 text-xl tracking-[0.06em] text-[#F5F5F7]">
+                    Inventory &amp; Pricing Control
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadAdminInventory()}
+                  disabled={adminLoading}
+                  className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 border border-[#34363A] px-4 text-[11px] tracking-[0.14em] text-[#DCE2EE] uppercase hover:border-[#C8CDD6] disabled:opacity-50"
+                >
+                  <RefreshCw size={12} className={adminLoading ? 'animate-spin' : ''} />
+                  <span>Refresh</span>
+                </button>
+              </div>
+
+              {adminNotice && (
+                <p
+                  role="status"
+                  className={`mb-4 border px-3.5 py-2.5 text-xs ${
+                    adminNotice.ok
+                      ? 'border-[#8EB0E8]/45 bg-[#152036] text-[#E6EEFF]'
+                      : 'border-[#752F42] bg-[#461C28]/40 text-[#F8D8E0]'
+                  }`}
+                >
+                  {adminNotice.text}
+                </p>
+              )}
+
+              {adminLoading && adminProducts.length === 0 ? (
+                <p className="py-8 text-center text-xs text-[#9EA5B0]">Loading database inventory…</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#34363A] text-[10.5px] tracking-[0.16em] text-[#9EA5B0] uppercase">
+                        <th className="pb-3 font-normal">Product</th>
+                        <th className="pb-3 font-normal">SKU</th>
+                        <th className="pb-3 font-normal">Price (INR)</th>
+                        <th className="pb-3 font-normal">Stock Qty</th>
+                        <th className="pb-3 font-normal">Storefront Status</th>
+                        <th className="pb-3 text-right font-normal">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#34363A]/55">
+                      {adminProducts.map((row) => {
+                        const draft = adminDrafts[row.id] || {
+                          price: String(row.price),
+                          stock_quantity: String(row.stock_quantity),
+                        };
+                        const qtyNum = Number(draft.stock_quantity);
+                        const willBeInStock = Number.isFinite(qtyNum) && qtyNum > 0;
+                        return (
+                          <tr key={row.id}>
+                            <td className="py-3 pr-3 font-medium text-[#F5F5F7]">{row.name}</td>
+                            <td className="font-mono-archive py-3 pr-3 text-[#9EA5B0]">{row.sku}</td>
+                            <td className="py-3 pr-3">
+                              <input
+                                type="number"
+                                min={0}
+                                value={draft.price}
+                                onChange={(e) =>
+                                  setAdminDrafts((prev) => ({
+                                    ...prev,
+                                    [row.id]: { ...draft, price: e.target.value },
+                                  }))
+                                }
+                                className="h-9 w-24 border border-[#34363A] bg-[#08090D] px-2.5 text-xs text-[#F5F5F7] focus:border-[#8EB0E8] focus:outline-none"
+                              />
+                            </td>
+                            <td className="py-3 pr-3">
+                              <input
+                                type="number"
+                                min={0}
+                                value={draft.stock_quantity}
+                                onChange={(e) =>
+                                  setAdminDrafts((prev) => ({
+                                    ...prev,
+                                    [row.id]: { ...draft, stock_quantity: e.target.value },
+                                  }))
+                                }
+                                className="h-9 w-20 border border-[#34363A] bg-[#08090D] px-2.5 text-xs text-[#F5F5F7] focus:border-[#8EB0E8] focus:outline-none"
+                              />
+                            </td>
+                            <td className="py-3 pr-3">
+                              <span
+                                className={`font-mono-archive text-[10.5px] tracking-[0.12em] uppercase ${
+                                  willBeInStock ? 'text-[#B5C6E6]' : 'text-[#C48296]'
+                                }`}
+                              >
+                                {willBeInStock ? 'IN STOCK' : 'OUT OF STOCK'}
+                              </span>
+                            </td>
+                            <td className="py-3 text-right">
+                              <button
+                                type="button"
+                                disabled={adminSavingId === row.id}
+                                onClick={() => void handleSaveAdminProduct(row.id)}
+                                className="min-h-[34px] cursor-pointer border border-[#E8EBF0] bg-[#E8EBF0] px-3.5 text-[10.5px] font-medium tracking-[0.14em] text-[#090909] uppercase hover:bg-[#1E2534] hover:text-[#FFFFFF] disabled:opacity-50"
+                              >
+                                {adminSavingId === row.id ? 'Saving…' : 'Save'}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </motion.section>
+          )}
+        </AnimatePresence>
 
         {/* Account Navigation Tabs */}
         <div
@@ -405,7 +743,7 @@ export function AccountPage({
         >
           {ACCOUNT_TABS.map((tab) => {
             const Icon = tab.icon;
-            const active = activeTab === tab.id;
+            const active = visibleTab === tab.id;
             return (
               <button
                 key={tab.id}
@@ -428,7 +766,7 @@ export function AccountPage({
 
         <AnimatePresence mode="wait">
           {/* 1. PROFILE */}
-          {activeTab === 'profile' && (
+          {visibleTab === 'profile' && (
             <motion.section
               key="tab-profile"
               initial={{ opacity: 0, y: 8 }}
@@ -476,7 +814,7 @@ export function AccountPage({
                       type="tel"
                       value={editPhone}
                       onChange={(e) => setEditPhone(e.target.value)}
-                      placeholder="+1 212 555 0184"
+                      placeholder="+91 98765 43210"
                       className="min-h-[44px] w-full border border-[#34363A] bg-[#0A0B0D] px-3.5 text-sm text-[#F5F5F7] focus:border-[#C8CDD6] focus:outline-none"
                     />
                   </label>
@@ -485,13 +823,19 @@ export function AccountPage({
                 <div className="flex flex-wrap items-center gap-4 pt-2">
                   <button
                     type="submit"
-                    className="min-h-[44px] cursor-pointer border border-[#E8EBF0] bg-[#E8EBF0] px-7 text-xs font-medium tracking-[0.18em] text-[#090909] uppercase hover:bg-[#24262C] hover:text-[#F6F7F9]"
+                    disabled={profileBusy}
+                    className="min-h-[44px] cursor-pointer border border-[#E8EBF0] bg-[#E8EBF0] px-7 text-xs font-medium tracking-[0.18em] text-[#090909] uppercase hover:bg-[#24262C] hover:text-[#F6F7F9] disabled:opacity-50"
                   >
-                    Save Profile
+                    {profileBusy ? 'Saving…' : 'Save Profile'}
                   </button>
-                  {profileSaved && (
-                    <span className="inline-flex items-center gap-1.5 text-xs text-[#C8CDD6]">
-                      <Check size={14} /> Updated in current browser session
+                  {profileNotice && (
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-xs ${
+                        profileNotice.ok ? 'text-[#C8CDD6]' : 'text-[#D18B9E]'
+                      }`}
+                    >
+                      {profileNotice.ok && <Check size={14} />}
+                      {profileNotice.text}
                     </span>
                   )}
                 </div>
@@ -503,11 +847,17 @@ export function AccountPage({
                 </h3>
                 <dl className="divide-y divide-[#34363A]/60 text-sm">
                   <div className="flex justify-between py-3">
-                    <dt className="text-[#9EA5B0]">Member Since</dt>
-                    <dd className="text-[#F5F5F7]">{profile.memberSince}</dd>
+                    <dt className="text-[#9EA5B0]">Account Type</dt>
+                    <dd className="text-[#F5F5F7]">{profile.tierLabel}</dd>
                   </div>
+                  {profile.memberSince && (
+                    <div className="flex justify-between py-3">
+                      <dt className="text-[#9EA5B0]">Member Since</dt>
+                      <dd className="text-[#F5F5F7]">{profile.memberSince}</dd>
+                    </div>
+                  )}
                   <div className="flex justify-between py-3">
-                    <dt className="text-[#9EA5B0]">Demo Orders</dt>
+                    <dt className="text-[#9EA5B0]">Orders</dt>
                     <dd className="font-mono-archive text-[#F5F5F7] tabular-nums">
                       {orders.length}
                     </dd>
@@ -518,22 +868,13 @@ export function AccountPage({
                       {addresses.length}
                     </dd>
                   </div>
-                  <div className="flex justify-between py-3">
-                    <dt className="text-[#9EA5B0]">Reward Wallet (Demo)</dt>
-                    <dd className="font-mono-archive text-[#F5F5F7] tabular-nums">
-                      {formatPrice(rewardBalance)}
-                    </dd>
-                  </div>
                 </dl>
-                <p className="pt-2 text-[11px] leading-relaxed text-[#898B91]">
-                  Changes apply to your current session.
-                </p>
               </aside>
             </motion.section>
           )}
 
           {/* 2. SAVED ADDRESSES */}
-          {activeTab === 'addresses' && (
+          {visibleTab === 'addresses' && (
             <motion.section
               key="tab-addresses"
               initial={{ opacity: 0, y: 8 }}
@@ -547,7 +888,7 @@ export function AccountPage({
                     Saved Addresses
                   </h2>
                   <p className="mt-1 text-xs text-[#9EA5B0]">
-                    Available for quick selection during demo checkout (session-only state).
+                    Save your delivery addresses for faster checkout.
                   </p>
                 </div>
                 <button
@@ -577,7 +918,7 @@ export function AccountPage({
                         type="text"
                         value={addrDraft.label}
                         onChange={(e) => setAddrDraft({ ...addrDraft, label: e.target.value })}
-                        placeholder="Home Studio"
+                        placeholder="Home"
                         className="min-h-[42px] w-full border border-[#34363A] bg-[#0A0B0D] px-3 text-sm text-[#F5F5F7] focus:border-[#C8CDD6] focus:outline-none"
                       />
                     </label>
@@ -680,71 +1021,77 @@ export function AccountPage({
                 </form>
               )}
 
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                {addresses.map((addr) => (
-                  <article
-                    key={addr.id}
-                    className={`flex flex-col justify-between border p-6 ${
-                      addr.isDefault
-                        ? 'border-[#C8CDD6]/75 bg-[#15171C]'
-                        : 'border-[#34363A] bg-[#111215]'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-display tracking-[0.08em] text-[#F5F5F7]">
-                          {addr.label}
-                        </span>
-                        {addr.isDefault && (
-                          <span className="text-[11px] tracking-[0.16em] text-[#C8CDD6] uppercase">
-                            Default
+              {addresses.length === 0 ? (
+                <div className="border border-[#34363A] bg-[#111215] px-6 py-12 text-center">
+                  <p className="text-sm text-[#9EA5B0]">No saved addresses yet.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                  {addresses.map((addr) => (
+                    <article
+                      key={addr.id}
+                      className={`flex flex-col justify-between border p-6 ${
+                        addr.isDefault
+                          ? 'border-[#C8CDD6]/75 bg-[#15171C]'
+                          : 'border-[#34363A] bg-[#111215]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-display tracking-[0.08em] text-[#F5F5F7]">
+                            {addr.label}
                           </span>
-                        )}
+                          {addr.isDefault && (
+                            <span className="text-[11px] tracking-[0.16em] text-[#C8CDD6] uppercase">
+                              Default
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-3 text-sm text-[#E8E4DC]">{addr.fullName}</p>
+                        <p className="mt-1 text-sm text-[#9EA5B0]">{addr.address}</p>
+                        <p className="text-sm text-[#9EA5B0]">
+                          {addr.city}, {addr.postalCode}
+                        </p>
+                        <p className="text-sm text-[#9EA5B0]">{addr.country}</p>
+                        {addr.phone && <p className="mt-1 text-xs text-[#898B91]">{addr.phone}</p>}
                       </div>
-                      <p className="mt-3 text-sm text-[#E8E4DC]">{addr.fullName}</p>
-                      <p className="mt-1 text-sm text-[#9EA5B0]">{addr.address}</p>
-                      <p className="text-sm text-[#9EA5B0]">
-                        {addr.city}, {addr.postalCode}
-                      </p>
-                      <p className="text-sm text-[#9EA5B0]">{addr.country}</p>
-                      {addr.phone && <p className="mt-1 text-xs text-[#898B91]">{addr.phone}</p>}
-                    </div>
 
-                    <div className="mt-6 flex flex-wrap items-center gap-4 border-t border-[#34363A]/60 pt-4 text-xs">
-                      {!addr.isDefault && (
+                      <div className="mt-6 flex flex-wrap items-center gap-4 border-t border-[#34363A]/60 pt-4 text-xs">
+                        {!addr.isDefault && (
+                          <button
+                            type="button"
+                            onClick={() => setDefaultAddress(addr.id)}
+                            className="cursor-pointer tracking-[0.12em] text-[#C8CDD6] uppercase hover:text-[#F5F5F7]"
+                          >
+                            Make Default
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setDefaultAddress(addr.id)}
-                          className="cursor-pointer tracking-[0.12em] text-[#C8CDD6] uppercase hover:text-[#F5F5F7]"
+                          onClick={() => startEditAddress(addr)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 text-[#9EA5B0] hover:text-[#F5F5F7]"
                         >
-                          Make Default
+                          <Pencil size={12} />
+                          <span>Edit</span>
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => startEditAddress(addr)}
-                        className="inline-flex cursor-pointer items-center gap-1.5 text-[#9EA5B0] hover:text-[#F5F5F7]"
-                      >
-                        <Pencil size={12} />
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteAddress(addr.id)}
-                        className="inline-flex cursor-pointer items-center gap-1.5 text-[#9EA5B0] hover:text-[#D18B9E]"
-                      >
-                        <Trash2 size={12} />
-                        <span>Remove</span>
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
+                        <button
+                          type="button"
+                          onClick={() => deleteAddress(addr.id)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 text-[#9EA5B0] hover:text-[#D18B9E]"
+                        >
+                          <Trash2 size={12} />
+                          <span>Remove</span>
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
             </motion.section>
           )}
 
-          {/* 3. ORDER HISTORY & TRACKING */}
-          {activeTab === 'orders' && (
+          {/* 3. REAL ORDER HISTORY */}
+          {visibleTab === 'orders' && (
             <motion.section
               key="tab-orders"
               initial={{ opacity: 0, y: 8 }}
@@ -755,364 +1102,106 @@ export function AccountPage({
             >
               <div>
                 <h2 className="font-display text-xl tracking-[0.08em] text-[#F5F5F7]">
-                  Order History &amp; Shipment Tracking
+                  Order History
                 </h2>
                 <p className="mt-1 text-xs text-[#9EA5B0]">
-                  Includes sample demo orders and any order simulated during this session.
+                  Confirmed orders linked to your account will appear here.
                 </p>
               </div>
 
-              {orders.map((order) => {
-                const expanded = expandedOrderRef === order.orderRef;
-                return (
-                  <article
-                    key={order.orderRef}
-                    className="border border-[#34363A] bg-[#111215]"
-                  >
-                    <div className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#9EA5B0]">
-                          <span className="font-mono-archive text-[#F5F5F7]">
-                            #{order.orderRef}
+              {orders.length === 0 ? (
+                <div className="border border-[#34363A] bg-[#111215] px-6 py-14 text-center">
+                  <p className="font-display text-lg text-[#F5F5F7]">No orders yet</p>
+                  <p className="mt-2 text-xs text-[#9EA5B0]">
+                    Once online payments are live and you place an order, it will appear here with
+                    tracking updates.
+                  </p>
+                </div>
+              ) : (
+                orders.map((order) => {
+                  const expanded = expandedOrderRef === order.orderRef;
+                  return (
+                    <article
+                      key={order.orderRef}
+                      className="border border-[#34363A] bg-[#111215]"
+                    >
+                      <div className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#9EA5B0]">
+                            <span className="font-mono-archive text-[#F5F5F7]">
+                              #{order.orderRef}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>{order.placedAt}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-[#C8CDD6]">{order.status}</span>
+                          </div>
+                          <p className="mt-1.5 text-xs text-[#898B91]">
+                            Tracking:{' '}
+                            <span className="font-mono-archive">{order.trackingNumber}</span> ·{' '}
+                            {order.items.length} {order.items.length === 1 ? 'item' : 'items'}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-5">
+                          <span className="font-mono-archive text-base text-[#F5F5F7] tabular-nums">
+                            {formatPrice(order.total)}
                           </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{order.placedAt}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-[#C8CDD6]">{order.status}</span>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedOrderRef(expanded ? null : order.orderRef)}
+                            className="min-h-[38px] cursor-pointer border border-[#34363A] px-4 text-[11px] tracking-[0.14em] text-[#E8E4DC] uppercase transition-colors hover:border-[#C8CDD6]"
+                          >
+                            {expanded ? 'Hide Details' : 'View Details'}
+                          </button>
                         </div>
-                        <p className="mt-1.5 text-xs text-[#898B91]">
-                          Tracking: <span className="font-mono-archive">{order.trackingNumber}</span>{' '}
-                          · {order.items.length} {order.items.length === 1 ? 'item' : 'items'}
-                        </p>
                       </div>
 
-                      <div className="flex items-center gap-5">
-                        <span className="font-mono-archive text-base text-[#F5F5F7] tabular-nums">
-                          {formatPrice(order.total)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setExpandedOrderRef(expanded ? null : order.orderRef)}
-                          className="min-h-[38px] cursor-pointer border border-[#34363A] px-4 text-[11px] tracking-[0.14em] text-[#E8E4DC] uppercase transition-colors hover:border-[#C8CDD6]"
-                        >
-                          {expanded ? 'Hide Tracking' : 'Track Order'}
-                        </button>
-                      </div>
-                    </div>
+                      {expanded && (
+                        <div className="border-t border-[#34363A]/65 bg-[#0D0E11] px-6 py-7">
+                          <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
+                            <ul className="space-y-3 md:col-span-7">
+                              {order.items.map((item) => (
+                                <li
+                                  key={`${order.orderRef}-${item.productId}-${item.sku}`}
+                                  className="flex items-center gap-3.5 text-sm"
+                                >
+                                  <div className="h-14 w-11 shrink-0 overflow-hidden border border-[#34363A] bg-[#141518]">
+                                    <SafeImage
+                                      src={item.image}
+                                      alt={item.name}
+                                      className="h-full w-full object-cover"
+                                    />
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="font-display truncate text-xs text-[#F5F5F7]">
+                                      {item.name}
+                                    </p>
+                                    <p className="text-[11px] text-[#898B91]">Qty {item.quantity}</p>
+                                  </div>
+                                  <span className="font-mono-archive text-xs text-[#E8E4DC] tabular-nums">
+                                    {formatPrice(item.lineTotal)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
 
-                    {expanded && (
-                      <div className="border-t border-[#34363A]/65 bg-[#0D0E11] px-6 py-7">
-                        {/* Step-by-step tracking timeline */}
-                        <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-5">
-                          {order.trackingSteps.map((step, i) => (
-                            <div
-                              key={step.label}
-                              className="flex items-start gap-3 md:flex-col md:gap-2"
-                            >
-                              <div className="flex items-center gap-2 md:w-full">
-                                <span
-                                  className={`flex h-6 w-6 shrink-0 items-center justify-center border text-[10px] ${
-                                    step.completed
-                                      ? 'border-[#E8EBF0] bg-[#E8EBF0] text-[#090909]'
-                                      : step.current
-                                        ? 'border-[#C8CDD6] bg-[#1E2026] text-[#F5F5F7]'
-                                        : 'border-[#34363A] text-[#898B91]'
-                                  }`}
-                                >
-                                  {step.completed ? <Check size={12} strokeWidth={2.2} /> : i + 1}
-                                </span>
-                                {i < order.trackingSteps.length - 1 && (
-                                  <span
-                                    aria-hidden="true"
-                                    className={`hidden h-[1px] flex-1 md:block ${
-                                      step.completed ? 'bg-[#C8CDD6]' : 'bg-[#34363A]'
-                                    }`}
-                                  />
-                                )}
-                              </div>
-                              <div>
-                                <p
-                                  className={`text-xs ${
-                                    step.completed || step.current
-                                      ? 'text-[#F5F5F7]'
-                                      : 'text-[#898B91]'
-                                  }`}
-                                >
-                                  {step.label}
-                                </p>
-                                <p className="mt-0.5 text-[11px] text-[#898B91]">{step.date}</p>
-                              </div>
+                            <div className="space-y-1.5 text-xs md:col-span-5">
+                              <p className="mb-2 text-[11px] tracking-[0.16em] text-[#898B91] uppercase">
+                                Delivery Summary
+                              </p>
+                              <p className="text-[#E8E4DC]">{order.address}</p>
+                              <p className="text-[#9EA5B0]">
+                                {order.city}, {order.postalCode}, {order.country}
+                              </p>
                             </div>
-                          ))}
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-6 border-t border-[#34363A]/55 pt-6 md:grid-cols-12">
-                          <ul className="space-y-3 md:col-span-7">
-                            {order.items.map((item) => (
-                              <li
-                                key={`${order.orderRef}-${item.productId}-${item.variant}`}
-                                className="flex items-center gap-3.5 text-sm"
-                              >
-                                <div className="h-14 w-11 shrink-0 overflow-hidden border border-[#34363A] bg-[#141518]">
-                                  <SafeImage
-                                    src={item.image}
-                                    alt={item.name}
-                                    className="h-full w-full object-cover"
-                                  />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <p className="font-display truncate text-xs text-[#F5F5F7]">
-                                    {item.name}
-                                  </p>
-                                  <p className="text-[11px] text-[#898B91]">
-                                    Qty {item.quantity}
-                                  </p>
-                                </div>
-                                <span className="font-mono-archive text-xs text-[#E8E4DC] tabular-nums">
-                                  {formatPrice(item.lineTotal)}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-
-                          <div className="space-y-1.5 text-xs md:col-span-5">
-                            <p className="mb-2 text-[11px] tracking-[0.16em] text-[#898B91] uppercase">
-                              Delivery Summary
-                            </p>
-                            <p className="text-[#E8E4DC]">{order.address}</p>
-                            <p className="text-[#9EA5B0]">
-                              {order.city}, {order.postalCode}, {order.country}
-                            </p>
-                            {order.couponDiscount > 0 && (
-                              <p className="pt-2 text-[#C8CDD6]">
-                                Coupon {order.couponCode}: -{formatPrice(order.couponDiscount)}
-                              </p>
-                            )}
-                            {order.referralDiscount > 0 && (
-                              <p className="text-[#C8CDD6]">
-                                Referral credit: -{formatPrice(order.referralDiscount)}
-                              </p>
-                            )}
                           </div>
                         </div>
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </motion.section>
-          )}
-
-          {/* 4. REFER & EARN */}
-          {activeTab === 'refer' && (
-            <motion.section
-              key="tab-refer"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.22 }}
-              className="grid grid-cols-1 gap-8 lg:grid-cols-12"
-            >
-              <div className="space-y-6 border border-[#34363A] bg-[#111215] p-6 sm:p-8 lg:col-span-7">
-                <div>
-                  <p className="text-[11px] tracking-[0.22em] text-[#9EA5B0] uppercase">
-                    Refer &amp; Earn · Demo Program
-                  </p>
-                  <h2 className="font-display mt-2 text-2xl font-normal tracking-[0.05em] text-[#F5F5F7]">
-                    Give $25, Earn $25 Wallet Credit
-                  </h2>
-                  <p className="mt-2.5 text-sm leading-relaxed text-[#9EA5B0]">
-                    Share your referral code with friends. Apply{' '}
-                    <span className="font-mono-archive text-[#F5F5F7]">{profile.referralCode}</span>{' '}
-                    inside the Shopping Bag to apply the referral credit.
-                  </p>
-                </div>
-
-                {/* Referral Code & Link Copy */}
-                <div className="space-y-3 border-y border-[#34363A]/65 py-6">
-                  <div>
-                    <p className="mb-1.5 text-[11px] tracking-[0.16em] text-[#898B91] uppercase">
-                      Your Referral Code
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <span className="font-mono-archive inline-flex min-h-[44px] flex-1 items-center border border-[#34363A] bg-[#0A0B0D] px-4 text-sm tracking-[0.14em] text-[#F5F5F7]">
-                        {profile.referralCode}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(profile.referralCode, 'code')}
-                        className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 border border-[#E8EBF0] bg-[#E8EBF0] px-5 text-xs font-medium tracking-[0.14em] text-[#090909] uppercase"
-                      >
-                        {copiedKey === 'code' ? <Check size={14} /> : <Copy size={14} />}
-                        <span>{copiedKey === 'code' ? 'Copied' : 'Copy'}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="mb-1.5 text-[11px] tracking-[0.16em] text-[#898B91] uppercase">
-                      Shareable Invite Link
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <span className="font-mono-archive inline-flex min-h-[44px] flex-1 items-center truncate border border-[#34363A] bg-[#0A0B0D] px-4 text-xs text-[#9EA5B0]">
-                        {shareUrl}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(shareUrl, 'link')}
-                        className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 border border-[#34363A] px-5 text-xs tracking-[0.14em] text-[#E8E4DC] uppercase hover:border-[#C8CDD6]"
-                      >
-                        {copiedKey === 'link' ? <Check size={14} /> : <Copy size={14} />}
-                        <span>{copiedKey === 'link' ? 'Copied' : 'Copy Link'}</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Email Invite Form */}
-                <form onSubmit={handleInviteSubmit} className="space-y-3">
-                  <label className="block text-[11px] tracking-[0.16em] text-[#9EA5B0] uppercase">
-                    Invite by Email
-                  </label>
-                  <div className="flex flex-col gap-3 sm:flex-row">
-                    <input
-                      type="email"
-                      value={inviteEmail}
-                      onChange={(e) => setInviteEmail(e.target.value)}
-                      placeholder="friend@example.com"
-                      className="min-h-[44px] flex-1 border border-[#34363A] bg-[#0A0B0D] px-3.5 text-sm text-[#F5F5F7] placeholder:text-[#898B91]/60 focus:border-[#C8CDD6] focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      className="min-h-[44px] cursor-pointer border border-[#34363A] bg-[#1C1E23] px-6 text-xs tracking-[0.16em] text-[#F5F5F7] uppercase hover:border-[#C8CDD6]"
-                    >
-                      Send Invite
-                    </button>
-                  </div>
-                  {inviteMessage && <p className="text-xs text-[#C8CDD6]">{inviteMessage}</p>}
-                </form>
-              </div>
-
-              <aside className="space-y-5 border border-[#34363A] bg-[#111215] p-6 sm:p-8 lg:col-span-5">
-                <h3 className="font-display text-lg tracking-[0.08em] text-[#F5F5F7]">
-                  Referral Summary (Demo)
-                </h3>
-                <dl className="divide-y divide-[#34363A]/60 text-sm">
-                  <div className="flex justify-between py-3.5">
-                    <dt className="text-[#9EA5B0]">Friends Invited (Sample)</dt>
-                    <dd className="font-mono-archive text-[#F5F5F7] tabular-nums">
-                      {referralCount}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between py-3.5">
-                    <dt className="text-[#9EA5B0]">Credits Earned</dt>
-                    <dd className="font-mono-archive text-[#F5F5F7] tabular-nums">
-                      {formatPrice(referralCount * 25)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between py-3.5">
-                    <dt className="text-[#9EA5B0]">Active Status</dt>
-                    <dd className="text-[#C8CDD6]">Simulated UI Only</dd>
-                  </div>
-                </dl>
-                <p className="text-[11px] leading-relaxed text-[#898B91]">
-                  Referral stats and payouts are placeholder demonstration figures and are not
-                  connected to a live rewards database.
-                </p>
-              </aside>
-            </motion.section>
-          )}
-
-          {/* 5. REWARD WALLET */}
-          {activeTab === 'wallet' && (
-            <motion.section
-              key="tab-wallet"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.22 }}
-              className="grid grid-cols-1 gap-8 lg:grid-cols-12"
-            >
-              <div className="space-y-6 lg:col-span-5">
-                <div className="border border-[#34363A] bg-[#111215] p-7">
-                  <p className="text-[11px] tracking-[0.22em] text-[#9EA5B0] uppercase">
-                    Demo Wallet Balance
-                  </p>
-                  <p className="font-mono-archive mt-3 text-4xl text-[#F5F5F7] tabular-nums">
-                    {formatPrice(rewardBalance)}
-                  </p>
-                  <p className="mt-2 text-xs leading-relaxed text-[#898B91]">
-                    Sample balance for UI evaluation only — rewards are not actually saved or
-                    redeemable for real currency.
-                  </p>
-
-                  <div className="mt-7 space-y-2.5 border-t border-[#34363A]/65 pt-5">
-                    <p className="text-[11px] tracking-[0.16em] text-[#9EA5B0] uppercase">
-                      Voucher Redemption
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => handleRedeem(25, '$25 Archive Voucher')}
-                      className="flex min-h-[44px] w-full cursor-pointer items-center justify-between border border-[#34363A] bg-[#0A0B0D] px-4 text-xs text-[#E8E4DC] transition-colors hover:border-[#C8CDD6]"
-                    >
-                      <span>Redeem $25 Voucher</span>
-                      <span className="font-mono-archive text-[#9EA5B0]">-$25</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRedeem(50, '$50 Archive Voucher')}
-                      className="flex min-h-[44px] w-full cursor-pointer items-center justify-between border border-[#34363A] bg-[#0A0B0D] px-4 text-xs text-[#E8E4DC] transition-colors hover:border-[#C8CDD6]"
-                    >
-                      <span>Redeem $50 Voucher</span>
-                      <span className="font-mono-archive text-[#9EA5B0]">-$50</span>
-                    </button>
-                  </div>
-
-                  {walletNotice && (
-                    <p
-                      className={`mt-4 border px-3.5 py-2.5 text-xs ${
-                        walletNotice.ok
-                          ? 'border-[#C8CDD6]/50 bg-[#1B1D22] text-[#F5F5F7]'
-                          : 'border-[#752F42] bg-[#461C28]/35 text-[#F5F5F7]'
-                      }`}
-                    >
-                      {walletNotice.text}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="border border-[#34363A] bg-[#111215] p-6 sm:p-8 lg:col-span-7">
-                <h2 className="font-display mb-5 text-lg tracking-[0.08em] text-[#F5F5F7]">
-                  Reward Ledger (Sample)
-                </h2>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[420px] border-collapse text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-[#34363A]/75 text-[11px] tracking-[0.16em] text-[#898B91] uppercase">
-                        <th className="pb-3 font-normal">Entry</th>
-                        <th className="pb-3 font-normal">Date</th>
-                        <th className="pb-3 text-right font-normal">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#34363A]/55">
-                      {rewardLedger.map((entry) => (
-                        <tr key={entry.id}>
-                          <td className="py-4 pr-4 text-[#E8E4DC]">{entry.title}</td>
-                          <td className="py-4 pr-4 text-xs text-[#9EA5B0]">{entry.date}</td>
-                          <td
-                            className={`font-mono-archive py-4 text-right tabular-nums ${
-                              entry.type === 'credit' ? 'text-[#E8EBF0]' : 'text-[#9EA5B0]'
-                            }`}
-                          >
-                            {entry.amount > 0 ? `+${formatPrice(entry.amount)}` : `-${formatPrice(Math.abs(entry.amount))}`}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                      )}
+                    </article>
+                  );
+                })
+              )}
             </motion.section>
           )}
         </AnimatePresence>

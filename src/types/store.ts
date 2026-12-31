@@ -57,6 +57,8 @@ export interface ProductGalleryView {
   scaleClass?: string;
 }
 
+export type UserRole = 'customer' | 'admin';
+
 export interface Product {
   id: string;
   slug: string;
@@ -68,7 +70,9 @@ export interface Product {
   /** Optional compare-at / original price for future real inventory discounts */
   originalPrice?: number;
   currency: 'INR' | 'USD';
-  /** Internal inventory quantity — never display exact unit counts to customers */
+  /** Computed availability flag — safe to expose publicly */
+  inStock?: boolean;
+  /** Internal inventory quantity — populated only for verified admin sessions or local seed; NEVER display exact unit counts to customers */
   sampleStock: number;
   isFeatured: boolean;
   /** Optional explicit Best Seller flag (falls back to isFeatured when omitted) */
@@ -98,8 +102,12 @@ export interface CartItem {
 export interface AppliedCoupon {
   code: string;
   label: string;
-  type: 'percent' | 'freeship';
+  type: 'percent' | 'fixed' | 'freeship';
   value: number;
+  discountAmount?: number;
+  maxDiscountAmount?: number | null;
+  minOrderAmount?: number;
+  verifiedByBackend?: boolean;
 }
 
 export interface AppliedReferral {
@@ -130,7 +138,7 @@ export interface OrderTrackingStep {
 export interface DemoOrderReceipt {
   orderRef: string;
   placedAt: string;
-  status: 'Preparing Shipment' | 'In Transit' | 'Delivered';
+  status: string;
   trackingNumber: string;
   fullName: string;
   email: string;
@@ -170,10 +178,36 @@ export interface RewardLedgerEntry {
 }
 
 export interface CustomerProfile {
+  id?: string;
   fullName: string;
   email: string;
   phone: string;
+  role?: UserRole;
   memberSince: string;
   tierLabel: string;
   referralCode: string;
 }
+
+export interface AdminProductRow {
+  id: string;
+  slug: string;
+  sku: string;
+  name: string;
+  subtitle: string;
+  category: Exclude<AccessoryCategoryId, 'all'>;
+  price: number;
+  original_price: number | null;
+  currency: 'INR' | 'USD';
+  stock_quantity: number;
+  in_stock: boolean;
+  is_featured: boolean;
+  is_best_seller: boolean;
+  is_new_arrival: boolean;
+  release_order: number;
+  description: string;
+  care: string;
+  images: string[];
+  created_at: string;
+  updated_at: string;
+}
+

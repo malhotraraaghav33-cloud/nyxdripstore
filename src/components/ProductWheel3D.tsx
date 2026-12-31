@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isProductInStock } from '../context/ProductsContext';
 import { formatPrice, getCategoryLabel } from '../data/inventory';
 import type { Product } from '../types/store';
 import { SafeImage } from './SafeImage';
@@ -19,6 +20,8 @@ interface ProductWheel3DProps {
   variant?: 'chrome' | 'catalogue';
   eyebrow?: string;
   title?: string;
+  /** Compact, clutter-free dark header and placard for the post-"SHOP NOW" Best Sellers wheel */
+  minimalHeader?: boolean;
   onViewAll?: () => void;
 }
 
@@ -57,8 +60,8 @@ function computeCardMetrics(
 
   if (viewportWidth < 640) {
     // Dedicated mobile-first 3D arc: hero card centered, ±1 neighbours neatly tucked behind
-    const cardWidth = Math.min(220, Math.max(176, viewportWidth * 0.56));
-    const maxOffset = Math.min(viewportWidth * 0.42, cardWidth * 0.72 + 10);
+    const cardWidth = Math.min(284, Math.max(216, viewportWidth * 0.76));
+    const maxOffset = Math.min(viewportWidth * 0.44, cardWidth * 0.64 + 10);
     const clampedSlot = Math.max(-1.6, Math.min(1.6, slotOffset));
     const x = Math.sin((clampedSlot / 1.6) * (Math.PI / 2)) * maxOffset;
     const z = -Math.pow(Math.min(absSlot, 2), 1.35) * 115;
@@ -114,6 +117,7 @@ export function ProductWheel3D({
   variant = 'catalogue',
   eyebrow,
   title,
+  minimalHeader = false,
   onViewAll,
 }: ProductWheel3DProps) {
   const count = products.length;
@@ -175,10 +179,15 @@ export function ProductWheel3D({
     [angleStep, count, isChrome],
   );
 
-  // Responsive viewport listener
+  // Responsive viewport listener (throttled and ignores height-only mobile URL-bar resizes)
   useEffect(() => {
+    let lastWidth = -1;
+    let resizeRaf = 0;
+
     const computeLayout = () => {
       const w = window.innerWidth;
+      if (w === lastWidth) return;
+      lastWidth = w;
       const compact = w < 640;
       let nextR = 380;
       if (count <= 1) {
@@ -197,9 +206,21 @@ export function ProductWheel3D({
       setLayout(nextLayout);
       applyTransforms(angleRef.current);
     };
+
+    const onResize = () => {
+      if (resizeRaf) return;
+      resizeRaf = window.requestAnimationFrame(() => {
+        resizeRaf = 0;
+        computeLayout();
+      });
+    };
+
     computeLayout();
-    window.addEventListener('resize', computeLayout);
-    return () => window.removeEventListener('resize', computeLayout);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      window.removeEventListener('resize', onResize);
+      if (resizeRaf) window.cancelAnimationFrame(resizeRaf);
+    };
   }, [applyTransforms, count]);
 
   // Reset wheel smoothly when product list changes
@@ -361,6 +382,7 @@ export function ProductWheel3D({
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (count <= 1) return;
     if ((e.target as HTMLElement).closest('button[data-wheel-control="true"]')) return;
+    lastInteractRef.current = performance.now();
     gestureIntentRef.current = 'none';
     startXRef.current = e.clientX;
     startYRef.current = e.clientY;
@@ -501,104 +523,127 @@ export function ProductWheel3D({
       )}
 
       {/* Section Heading & Controls Row */}
-      <div className="relative z-10 mx-auto mb-5 flex max-w-[1440px] flex-col gap-3 px-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:px-8 lg:px-12">
-        <motion.div
-          initial={{ opacity: 0, x: -16 }}
-          whileInView={{ opacity: 1, x: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-        >
-          {title ? (
-            <>
-              <p
-                className={`text-[10.5px] tracking-[0.28em] uppercase sm:text-[11px] ${
-                  isChrome ? 'text-[#4E5562]' : 'text-[#9EA5B0]'
-                }`}
-              >
-                {eyebrow || 'Signature Archive'}
-              </p>
-              <h2
-                className={`font-display mt-1.5 font-normal uppercase ${
-                  isChrome
-                    ? 'nyx-wordmark-dark text-[clamp(1.7rem,4vw,3rem)] leading-none tracking-[0.14em]'
-                    : 'text-3xl tracking-[0.06em] text-[#E8E4DC] sm:text-4xl'
-                }`}
-              >
-                {title}
-              </h2>
-            </>
-          ) : (
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] tracking-[0.2em] text-[#898B91]">
-              <span className="text-[#E8E4DC]">Archive Selection</span>
-              <span aria-hidden="true">·</span>
-              <span>Swipe to explore</span>
-            </div>
-          )}
-        </motion.div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end sm:gap-4">
-          {onViewAll && (
-            <button
-              type="button"
-              data-wheel-control="true"
-              onClick={onViewAll}
-              className={`group inline-flex min-h-[38px] cursor-pointer items-center gap-2 border-b pb-1 text-[10.5px] tracking-[0.22em] uppercase transition-colors sm:text-[11px] ${
-                isChrome
-                  ? 'border-[#14161A]/35 text-[#1A1D24] hover:border-[#111317] hover:text-[#090A0D]'
-                  : 'border-[#C8CCD4]/35 text-[#D4D8DF] hover:border-[#F6F7F9] hover:text-[#F6F7F9]'
-              }`}
-            >
-              <span>View Full Collection</span>
-              <ArrowRight
-                size={13}
-                strokeWidth={1.5}
-                className="transition-transform duration-200 group-hover:translate-x-1"
-              />
-            </button>
-          )}
-
-          <div className="flex items-center gap-2">
+      {minimalHeader ? (
+        <div className="relative z-10 mx-auto mb-4 flex max-w-[1440px] flex-col items-center gap-2 px-4 sm:mb-6 sm:px-8 lg:px-12">
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+            className="flex w-full max-w-md items-center justify-center gap-4"
+          >
             <span
-              className={`font-mono-archive mr-1 text-[11px] tracking-[0.1em] tabular-nums ${
-                isChrome ? 'text-[#4E5562]' : 'text-[#AEB4BE]'
-              }`}
-            >
-              {String(activeIndex + 1).padStart(2, '0')} / {String(count).padStart(2, '0')}
-            </span>
-
-            {count > 1 && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  data-wheel-control="true"
-                  onClick={() => rotateToIndex(activeIndex - 1)}
-                  aria-label="Previous piece"
-                  className={`flex h-10 w-10 cursor-pointer items-center justify-center border transition-colors sm:h-9 sm:w-9 ${
-                    isChrome
-                      ? 'border-[#14161A]/18 bg-white/85 text-[#1A1D24] hover:border-[#111317] hover:bg-white'
-                      : 'border-[#34363A] bg-[#19191B]/90 text-[#E8E4DC] hover:border-[#BFC2C7] hover:bg-[#461C28]'
+              aria-hidden="true"
+              className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#C8CDD6]/35 to-[#C8CDD6]/55"
+            />
+            <h2 className="font-display text-[11px] font-medium tracking-[0.34em] text-[#DCE2EE] uppercase sm:text-xs">
+              {title || 'Best Sellers'}
+            </h2>
+            <span
+              aria-hidden="true"
+              className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#C8CDD6]/35 to-[#C8CDD6]/55"
+            />
+          </motion.div>
+        </div>
+      ) : (
+        <div className="relative z-10 mx-auto mb-5 flex max-w-[1440px] flex-col gap-3 px-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:px-8 lg:px-12">
+          <motion.div
+            initial={{ opacity: 0, x: -16 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {title ? (
+              <>
+                <p
+                  className={`text-[10.5px] tracking-[0.28em] uppercase sm:text-[11px] ${
+                    isChrome ? 'text-[#4E5562]' : 'text-[#9EA5B0]'
                   }`}
                 >
-                  <ChevronLeft size={16} strokeWidth={1.5} />
-                </button>
-                <button
-                  type="button"
-                  data-wheel-control="true"
-                  onClick={() => rotateToIndex(activeIndex + 1)}
-                  aria-label="Next piece"
-                  className={`flex h-10 w-10 cursor-pointer items-center justify-center border transition-colors sm:h-9 sm:w-9 ${
+                  {eyebrow || 'Signature Archive'}
+                </p>
+                <h2
+                  className={`font-display mt-1.5 font-normal uppercase ${
                     isChrome
-                      ? 'border-[#14161A]/18 bg-white/85 text-[#1A1D24] hover:border-[#111317] hover:bg-white'
-                      : 'border-[#34363A] bg-[#19191B]/90 text-[#E8E4DC] hover:border-[#BFC2C7] hover:bg-[#461C28]'
+                      ? 'nyx-wordmark-dark text-[clamp(1.7rem,4vw,3rem)] leading-none tracking-[0.14em]'
+                      : 'text-3xl tracking-[0.06em] text-[#E8E4DC] sm:text-4xl'
                   }`}
                 >
-                  <ChevronRight size={16} strokeWidth={1.5} />
-                </button>
+                  {title}
+                </h2>
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] tracking-[0.2em] text-[#898B91]">
+                <span className="text-[#E8E4DC]">Archive Selection</span>
+                <span aria-hidden="true">·</span>
+                <span>Swipe to explore</span>
               </div>
             )}
+          </motion.div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end sm:gap-4">
+            {onViewAll && (
+              <button
+                type="button"
+                data-wheel-control="true"
+                onClick={onViewAll}
+                className={`group inline-flex min-h-[38px] cursor-pointer items-center gap-2 border-b pb-1 text-[10.5px] tracking-[0.22em] uppercase transition-colors sm:text-[11px] ${
+                  isChrome
+                    ? 'border-[#14161A]/35 text-[#1A1D24] hover:border-[#111317] hover:text-[#090A0D]'
+                    : 'border-[#C8CCD4]/35 text-[#D4D8DF] hover:border-[#F6F7F9] hover:text-[#F6F7F9]'
+                }`}
+              >
+                <span>View Full Collection</span>
+                <ArrowRight
+                  size={13}
+                  strokeWidth={1.5}
+                  className="transition-transform duration-200 group-hover:translate-x-1"
+                />
+              </button>
+            )}
+
+            <div className="flex items-center gap-2">
+              <span
+                className={`font-mono-archive mr-1 text-[11px] tracking-[0.1em] tabular-nums ${
+                  isChrome ? 'text-[#4E5562]' : 'text-[#AEB4BE]'
+                }`}
+              >
+                {String(activeIndex + 1).padStart(2, '0')} / {String(count).padStart(2, '0')}
+              </span>
+
+              {count > 1 && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-wheel-control="true"
+                    onClick={() => rotateToIndex(activeIndex - 1)}
+                    aria-label="Previous piece"
+                    className={`flex h-10 w-10 cursor-pointer items-center justify-center border transition-colors sm:h-9 sm:w-9 ${
+                      isChrome
+                        ? 'border-[#14161A]/18 bg-white/85 text-[#1A1D24] hover:border-[#111317] hover:bg-white'
+                        : 'border-[#34363A] bg-[#19191B]/90 text-[#E8E4DC] hover:border-[#BFC2C7] hover:bg-[#461C28]'
+                    }`}
+                  >
+                    <ChevronLeft size={16} strokeWidth={1.5} />
+                  </button>
+                  <button
+                    type="button"
+                    data-wheel-control="true"
+                    onClick={() => rotateToIndex(activeIndex + 1)}
+                    aria-label="Next piece"
+                    className={`flex h-10 w-10 cursor-pointer items-center justify-center border transition-colors sm:h-9 sm:w-9 ${
+                      isChrome
+                        ? 'border-[#14161A]/18 bg-white/85 text-[#1A1D24] hover:border-[#111317] hover:bg-white'
+                        : 'border-[#34363A] bg-[#19191B]/90 text-[#E8E4DC] hover:border-[#BFC2C7] hover:bg-[#461C28]'
+                    }`}
+                  >
+                    <ChevronRight size={16} strokeWidth={1.5} />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Isolated 3D Visual Stage — strictly clipped so cards NEVER bleed onto text below */}
       <div
@@ -608,9 +653,11 @@ export function ProductWheel3D({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`wheel-stage-3d relative isolate z-0 mx-auto flex h-[304px] w-full max-w-[1440px] select-none items-center justify-center overflow-hidden touch-pan-y focus-visible:outline-1 focus-visible:outline-[#14161A] sm:h-[420px] lg:h-[470px] ${
-          count > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'
-        }`}
+        className={`wheel-stage-3d relative isolate z-0 mx-auto flex w-full max-w-[1440px] select-none items-center justify-center overflow-hidden touch-pan-y focus-visible:outline-1 focus-visible:outline-[#14161A] ${
+          minimalHeader
+            ? 'h-[256px] sm:h-[316px] lg:h-[364px]'
+            : 'h-[238px] sm:h-[296px] lg:h-[338px]'
+        } ${count > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'}`}
       >
         {/* Sculptural elliptical reflection plinth beneath cards */}
         <div
@@ -629,13 +676,18 @@ export function ProductWheel3D({
         />
 
         {/* Pure Image Plates — no text overlaid inside rotating cards so neighbours can NEVER overlap names/prices */}
-        <div className="wheel-ring-3d relative h-[238px] w-[min(56vw,216px)] sm:h-[332px] sm:w-[248px] lg:h-[372px] lg:w-[276px]">
+        <div
+          className={`wheel-ring-3d relative aspect-[4/3] ${
+            minimalHeader
+              ? 'w-[min(76vw,284px)] sm:w-[356px] lg:w-[412px]'
+              : 'w-[min(72vw,264px)] sm:w-[320px] lg:w-[368px]'
+          }`}
+        >
           {products.map((product, idx) => {
             const isFront = idx === activeIndex;
-            const inStock = product.sampleStock > 0;
+            const inStock = isProductInStock(product);
             const leadView = product.gallery[0];
             const isLightSurface = leadView?.surface === 'light';
-            const isContainFit = leadView?.fit === 'contain';
             const initCardAngle = idx * angleStep;
             const initMetrics = computeCardMetrics(
               initCardAngle,
@@ -689,10 +741,10 @@ export function ProductWheel3D({
                     src={product.thumbnail || product.image}
                     alt={product.name}
                     objectPosition={product.imagePosition}
-                    loading={idx <= 2 || idx === count - 1 ? 'eager' : 'lazy'}
+                    loading={count <= 7 || idx <= 2 || idx === count - 1 ? 'eager' : 'lazy'}
                     fallbackTitle={product.name}
-                    className={`pointer-events-none h-full w-full transition-transform duration-500 group-hover:scale-[1.04] ${
-                      isContainFit ? 'object-contain p-3.5 sm:p-5' : 'object-cover'
+                    className={`pointer-events-none h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.04] ${
+                      minimalHeader ? 'p-1.5 sm:p-2' : 'p-2.5 sm:p-3.5'
                     } ${!inStock ? 'grayscale brightness-75' : ''}`}
                   />
                   {!inStock && (
@@ -762,34 +814,40 @@ export function ProductWheel3D({
             }`}
           >
             <div className="min-w-0 text-center sm:text-left">
-              <p
-                className={`text-[10.5px] leading-relaxed tracking-[0.16em] uppercase sm:text-[11px] ${
-                  isChrome ? 'text-[#4E5562]' : 'text-[#9EA5B0]'
-                }`}
-              >
-                {getCategoryLabel(featured.category)} · {featured.sku} ·{' '}
-                <span
-                  className={
-                    featured.sampleStock > 0
-                      ? isChrome
-                        ? 'text-[#181B21]'
-                        : 'text-[#D2D6DE]'
-                      : isChrome
-                        ? 'text-[#8C3B50]'
-                        : 'text-[#C496A4]'
-                  }
+              {!minimalHeader && (
+                <p
+                  className={`text-[10.5px] leading-relaxed tracking-[0.16em] uppercase sm:text-[11px] ${
+                    isChrome ? 'text-[#4E5562]' : 'text-[#9EA5B0]'
+                  }`}
                 >
-                  {featured.sampleStock > 0 ? 'In Stock' : 'Out of Stock'}
-                </span>
-              </p>
+                  {getCategoryLabel(featured.category)} · {featured.sku} ·{' '}
+                  <span
+                    className={
+                      isProductInStock(featured)
+                        ? isChrome
+                          ? 'text-[#181B21]'
+                          : 'text-[#D2D6DE]'
+                        : isChrome
+                          ? 'text-[#8C3B50]'
+                          : 'text-[#C496A4]'
+                    }
+                  >
+                    {isProductInStock(featured) ? 'In Stock' : 'Out of Stock'}
+                  </span>
+                </p>
+              )}
               <h3
-                className={`font-display mt-1.5 break-words text-[clamp(1.2rem,5vw,1.55rem)] leading-tight font-normal tracking-[0.04em] ${
-                  isChrome ? 'text-[#111317]' : 'text-[#F5F5F7]'
+                className={`font-display break-words font-normal tracking-[0.04em] ${
+                  minimalHeader
+                    ? 'text-[clamp(1.1rem,4.5vw,1.35rem)] leading-snug text-[#F5F5F7]'
+                    : `mt-1.5 text-[clamp(1.2rem,5vw,1.55rem)] leading-tight ${
+                        isChrome ? 'text-[#111317]' : 'text-[#F5F5F7]'
+                      }`
                 }`}
               >
                 {featured.name}
               </h3>
-              {featured.subtitle && (
+              {!minimalHeader && featured.subtitle && (
                 <p
                   className={`mt-1 break-words text-xs leading-relaxed ${
                     isChrome ? 'text-[#525866]' : 'text-[#9EA5B0]'

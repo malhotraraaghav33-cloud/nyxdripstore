@@ -203,10 +203,10 @@
     #e8e8e8 100%
   );
   background-size: 240% 100%;
+  background-position: 38% 50%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: chrome-text-sweep 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 .chrome-ray-a {
@@ -249,10 +249,10 @@
     #8c929c 100%
   );
   background-size: 240% 100%;
+  background-position: 38% 50%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: nyx-wordmark-sheen 9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 /* Minimal futuristic shopping bag micro-motion */
@@ -300,7 +300,6 @@
     transform 0.34s cubic-bezier(0.16, 1, 0.3, 1),
     opacity 0.26s ease,
     color 0.26s ease;
-  will-change: transform, opacity;
 }
 
 .nyx-arrow-1 {
@@ -344,12 +343,12 @@
     rgba(26, 29, 36, 0.82) 52%,
     rgba(16, 18, 23, 0.92) 100%
   );
-  border: 1px solid rgba(232, 236, 244, 0.44);
+  border: 1px solid rgba(242, 246, 252, 0.62);
   box-shadow:
-    0 10px 28px rgba(0, 0, 0, 0.42),
-    0 0 22px rgba(224, 230, 242, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.48),
-    inset 0 -1px 0 rgba(164, 172, 188, 0.18);
+    0 12px 30px rgba(0, 0, 0, 0.48),
+    0 0 24px rgba(232, 238, 248, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    inset 0 -1px 0 rgba(180, 188, 204, 0.24);
   transition:
     border-color 0.32s ease,
     box-shadow 0.32s ease,
@@ -500,10 +499,10 @@
     #2d313a 100%
   );
   background-size: 220% 100%;
+  background-position: 38% 50%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: nyx-wordmark-sheen 9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 /* Slow GPU-only abstract metallic reflection drift */
@@ -700,10 +699,30 @@
     #cfd4dc 100%
   );
   background-size: 220% 100%;
+  background-position: 38% 50%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: nyx-wordmark-sheen 12s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (max-width: 767px) {
+  .chrome-ray-a,
+  .chrome-ray-b,
+  .nyx-orb-a,
+  .nyx-orb-b,
+  .nyx-float-prism,
+  .nyx-float-prism-alt,
+  .nyx-shop-cta-sheen,
+  .nyx-arrow-1,
+  .nyx-arrow-2,
+  .nyx-arrow-3,
+  .nyx-cinema-pan {
+    animation: none;
+    will-change: auto;
+  }
+  .nyx-tilt-inner {
+    will-change: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,275 @@
+import { isSupabaseConfigured, supabase } from './supabase';
+
+export const DELIVERY_CHARGE_PER_PRODUCT = 99;
+
+export interface OrderTotals {
+  itemCount: number;
+  deliveryPerItem: number;
+  subtotal: number;
+  deliveryCharge: number;
+  discountAmount: number;
+  finalPayableAmount: number;
+  verifiedByBackend: boolean;
+}
+
+export function calculateDeliveryCharge(itemCount: number): number {
+  const safeCount = Math.max(0, Math.floor(Number.isFinite(itemCount) ? itemCount : 0));
+  return safeCount * DELIVERY_CHARGE_PER_PRODUCT;
+}
+
+export function calculateOrderTotals({
+  subtotal,
+  itemCount,
+  discountAmount = 0,
+}: {
+  subtotal: number;
+  itemCount: number;
+  discountAmount?: number;
+}): OrderTotals {
+  const safeSubtotal = Math.max(0, Math.round(Number.isFinite(subtotal) ? subtotal : 0));
+  const safeItemCount = Math.max(0, Math.floor(Number.isFinite(itemCount) ? itemCount : 0));
+  const safeDiscount = Math.max(
+    0,
+    Math.min(safeSubtotal, Math.round(Number.isFinite(discountAmount) ? discountAmount : 0)),
+  );
+  const deliveryCharge = safeItemCount > 0 ? calculateDeliveryCharge(safeItemCount) : 0;
+  const finalPayableAmount =
+    safeSubtotal > 0 ? Math.max(0, safeSubtotal - safeDiscount) + deliveryCharge : 0;
+
+  return {
+    itemCount: safeItemCount,
+    deliveryPerItem: DELIVERY_CHARGE_PER_PRODUCT,
+    subtotal: safeSubtotal,
+    deliveryCharge,
+    discountAmount: safeDiscount,
+    finalPayableAmount,
+    verifiedByBackend: false,
+  };
+}
+
+export interface BackendTotalsRow {
+  item_count: number;
+  delivery_per_item: number;
+  subtotal: number;
+  discount_amount?: number;
+  discount_code?: string | null;
+  discount_valid?: boolean | null;
+  discount_reason?: string | null;
+  delivery_charge: number;
+  total_amount: number;
+}
+
+export interface DiscountValidationResult {
+  ok: boolean;
+  code?: string;
+  discountType?: 'percent' | 'fixed';
+  discountValue?: number;
+  discountAmount?: number;
+  minOrderAmount?: number;
+  maxDiscountAmount?: number | null;
+  message: string;
+}
+
+/**
+ * Validates a discount/referral code strictly on the server via the Supabase
+ * RPC `validate_discount_code`. Never trusts client-computed subtotals or discounts.
+ */
+export async function validateDiscountCode(
+  rawCode: string,
+  items: { productId: string; quantity: number }[],
+  customerEmail?: string,
+): Promise<DiscountValidationResult> {
+  const code = rawCode.trim().toUpperCase();
+  if (!code) {
+    return { ok: false, message: 'Please enter a discount code.' };
+  }
+  if (!/^[A-Z0-9_-]{3,32}$/.test(code)) {
+    return { ok: false, message: 'Invalid discount code.' };
+  }
+  if (items.length === 0) {
+    return { ok: false, message: 'Add an item to your bag before applying a code.' };
+  }
+  if (!supabase || !isSupabaseConfigured) {
+    return {
+      ok: false,
+      message: 'Discount code verification is currently unavailable. Please try again later.',
+    };
+  }
+
+  try {
+    const payload = items.map((item) => ({
+      product_id: item.productId,
+      quantity: Math.max(1, Math.floor(item.quantity)),
+    }));
+
+    const { data, error } = await supabase.rpc('validate_discount_code', {
+      p_code: code,
+      p_items: payload,
+      p_customer_email: customerEmail?.trim() || null,
+    });
+
+    if (error || !data) {
+      const msg = (error?.message || '').toLowerCase();
+      if (msg.includes('does not exist') || msg.includes('schema cache') || msg.includes('could not find')) {
+        return {
+          ok: false,
+          message: 'Discount code validation is not activated in the database yet.',
+        };
+      }
+      return { ok: false, message: error?.message || 'Unable to verify discount code.' };
+    }
+
+    const row = data as Record<string, unknown>;
+    if (row.valid !== true) {
+      return {
+        ok: false,
+        message: typeof row.reason === 'string' && row.reason ? row.reason : 'Invalid discount code.',
+      };
+    }
+
+    const discountType = row.discount_type === 'fixed' ? 'fixed' : 'percent';
+    const discountValue = Number(row.discount_value) || 0;
+    const discountAmount = Math.max(0, Math.round(Number(row.discount_amount) || 0));
+
+    return {
+      ok: true,
+      code: typeof row.code === 'string' ? row.code : code,
+      discountType,
+      discountValue,
+      discountAmount,
+      minOrderAmount: Math.max(0, Math.round(Number(row.min_order_amount) || 0)),
+      maxDiscountAmount:
+        typeof row.max_discount_amount === 'number' ? Math.round(row.max_discount_amount) : null,
+      message: `Code applied — you save ₹${discountAmount}.`,
+    };
+  } catch {
+    return { ok: false, message: 'Unable to reach Supabase to verify this discount code.' };
+  }
+}
+
+export interface VerifiedTotalsExtended extends OrderTotals {
+  discountCode: string | null;
+  discountValid: boolean | null;
+  discountReason: string | null;
+}
+
+/**
+ * Verifies authoritative subtotal, ₹99-per-item delivery charge, server-validated
+ * discount code (if any), and final payable amount via Supabase PostgreSQL RPC.
+ * Never trusts client-supplied prices, delivery fees, or discount amounts when the
+ * server responds.
+ */
+export async function fetchVerifiedOrderTotals(
+  items: { productId: string; quantity: number }[],
+  fallbackSubtotal: number,
+  discountAmount = 0,
+  discountCode?: string | null,
+  customerEmail?: string,
+): Promise<VerifiedTotalsExtended> {
+  const fallbackItemCount = items.reduce(
+    (sum, item) => sum + Math.max(0, Math.floor(item.quantity)),
+    0,
+  );
+  const fallback: VerifiedTotalsExtended = {
+    ...calculateOrderTotals({
+      subtotal: fallbackSubtotal,
+      itemCount: fallbackItemCount,
+      discountAmount: discountCode ? 0 : discountAmount,
+    }),
+    discountCode: null,
+    discountValid: null,
+    discountReason: null,
+  };
+
+  if (!supabase || !isSupabaseConfigured || items.length === 0) {
+    return fallback;
+  }
+
+  const payload = items.map((item) => ({
+    product_id: item.productId,
+    quantity: Math.max(1, Math.floor(item.quantity)),
+  }));
+
+  // Prefer combined server RPC that re-validates discount code atomically.
+  if (discountCode && discountCode.trim()) {
+    try {
+      const { data, error } = await supabase.rpc('calculate_order_totals_with_code', {
+        p_items: payload,
+        p_code: discountCode.trim().toUpperCase(),
+        p_customer_email: customerEmail?.trim() || null,
+      });
+
+      if (!error && data) {
+        const row = (Array.isArray(data) ? data[0] : data) as Partial<BackendTotalsRow>;
+        if (
+          typeof row.item_count === 'number' &&
+          typeof row.subtotal === 'number' &&
+          typeof row.delivery_charge === 'number'
+        ) {
+          const verifiedDiscount =
+            row.discount_valid === true ? Math.max(0, Math.min(row.subtotal, Math.round(row.discount_amount || 0))) : 0;
+          const expectedDelivery = calculateDeliveryCharge(row.item_count);
+          const verifiedDelivery = row.delivery_charge === expectedDelivery ? row.delivery_charge : expectedDelivery;
+          const finalPayableAmount =
+            row.subtotal > 0 ? Math.max(0, row.subtotal - verifiedDiscount) + verifiedDelivery : 0;
+
+          return {
+            itemCount: row.item_count,
+            deliveryPerItem: DELIVERY_CHARGE_PER_PRODUCT,
+            subtotal: row.subtotal,
+            deliveryCharge: verifiedDelivery,
+            discountAmount: verifiedDiscount,
+            finalPayableAmount,
+            verifiedByBackend: true,
+            discountCode: typeof row.discount_code === 'string' ? row.discount_code : null,
+            discountValid: typeof row.discount_valid === 'boolean' ? row.discount_valid : null,
+            discountReason: typeof row.discount_reason === 'string' ? row.discount_reason : null,
+          };
+        }
+      }
+    } catch {
+      // Fall through to legacy totals RPC below.
+    }
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('calculate_order_totals', {
+      p_items: payload,
+    });
+
+    if (error || !data) {
+      return fallback;
+    }
+
+    const row = (Array.isArray(data) ? data[0] : data) as Partial<BackendTotalsRow>;
+    if (
+      typeof row.item_count !== 'number' ||
+      typeof row.subtotal !== 'number' ||
+      typeof row.delivery_charge !== 'number' ||
+      typeof row.total_amount !== 'number'
+    ) {
+      return fallback;
+    }
+
+    const safeDiscount = Math.max(0, Math.min(row.subtotal, Math.round(discountCode ? 0 : discountAmount)));
+    const expectedDelivery = calculateDeliveryCharge(row.item_count);
+    const verifiedDelivery = row.delivery_charge === expectedDelivery ? row.delivery_charge : expectedDelivery;
+    const finalPayableAmount =
+      row.subtotal > 0 ? Math.max(0, row.subtotal - safeDiscount) + verifiedDelivery : 0;
+
+    return {
+      itemCount: row.item_count,
+      deliveryPerItem: DELIVERY_CHARGE_PER_PRODUCT,
+      subtotal: row.subtotal,
+      deliveryCharge: verifiedDelivery,
+      discountAmount: safeDiscount,
+      finalPayableAmount,
+      verifiedByBackend: true,
+      discountCode: null,
+      discountValid: discountCode ? false : null,
+      discountReason: discountCode ? 'Discount code could not be verified on the server.' : null,
+    };
+  } catch {
+    return fallback;
+  }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 
 interface SafeImageProps {
   src: string;
@@ -7,16 +7,18 @@ interface SafeImageProps {
   objectPosition?: string;
   loading?: 'eager' | 'lazy';
   decoding?: 'async' | 'sync' | 'auto';
+  fetchPriority?: 'high' | 'low' | 'auto';
   fallbackTitle?: string;
 }
 
-export function SafeImage({
+export const SafeImage = memo(function SafeImage({
   src,
   alt,
   className = '',
   objectPosition = '50% 50%',
   loading = 'lazy',
   decoding = 'async',
+  fetchPriority,
   fallbackTitle,
 }: SafeImageProps) {
   const [hasError, setHasError] = useState(false);
@@ -68,10 +70,11 @@ export function SafeImage({
       alt={alt}
       loading={loading}
       decoding={decoding}
+      fetchPriority={fetchPriority}
       referrerPolicy="no-referrer"
       onError={() => setHasError(true)}
       style={{ objectPosition }}
       className={className}
     />
   );
-}
+});

@@ -1158,7 +1158,7 @@ export const SAMPLE_PRODUCTS: Product[] = [
     origin: 'NYXDRIPSTORE Collection',
     sampleLabel: 'Collection',
   },
-  // 25 (no separate photo file exists inside nyxdrip photos/ yet; renders styled fallback)
+  // 25
   {
     id: 'nyx-necklace-ch-01',
     slug: 'ch-necklace-01',
@@ -1171,18 +1171,18 @@ export const SAMPLE_PRODUCTS: Product[] = [
     sampleStock: 1,
     isFeatured: false,
     releaseOrder: 25,
-    image: '',
-    thumbnail: '',
+    image: '/assets/aistudio/ch_necklace_01_750e54b1.jpeg',
+    thumbnail: '/assets/aistudio/ch_necklace_01_750e54b1.jpeg',
     imagePosition: '50% 50%',
     gallery: [
       {
         id: 'front',
         label: 'CH Necklace 01',
-        image: '',
-        thumbnail: '',
-        fullImage: '',
-        surface: 'dark',
-        fit: 'contain',
+        image: '/assets/aistudio/ch_necklace_01_750e54b1.jpeg',
+        thumbnail: '/assets/aistudio/ch_necklace_01_750e54b1.jpeg',
+        fullImage: '/assets/aistudio/ch_necklace_01_750e54b1.jpeg',
+        surface: 'light',
+        fit: 'cover',
         objectPosition: '50% 50%',
       },
     ],
@@ -1385,9 +1385,10 @@ export function filterAndSortProducts(
   const q = searchQuery.trim().toLowerCase();
 
   const filtered = products.filter((item) => {
+    const available = typeof item.inStock === 'boolean' ? item.inStock : item.sampleStock > 0;
     if (category !== 'all' && item.category !== category) return false;
-    if (stockFilter === 'in-stock' && item.sampleStock <= 0) return false;
-    if (stockFilter === 'out-of-stock' && item.sampleStock > 0) return false;
+    if (stockFilter === 'in-stock' && !available) return false;
+    if (stockFilter === 'out-of-stock' && available) return false;
 
     if (!q) return true;
     return (
@@ -1405,7 +1406,9 @@ export function filterAndSortProducts(
   else if (sort === 'newest') sorted.sort((a, b) => b.releaseOrder - a.releaseOrder);
   else {
     sorted.sort((a, b) => {
-      const avail = (b.sampleStock > 0 ? 1 : 0) - (a.sampleStock > 0 ? 1 : 0);
+      const availA = typeof a.inStock === 'boolean' ? a.inStock : a.sampleStock > 0;
+      const availB = typeof b.inStock === 'boolean' ? b.inStock : b.sampleStock > 0;
+      const avail = (availB ? 1 : 0) - (availA ? 1 : 0);
       if (avail !== 0) return avail;
       return (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
     });
@@ -1428,7 +1431,9 @@ export function getRelatedProducts(product: Product, limit = 3): Product[] {
       const sameCatA = a.category === product.category ? 1 : 0;
       const sameCatB = b.category === product.category ? 1 : 0;
       if (sameCatA !== sameCatB) return sameCatB - sameCatA;
-      return (b.sampleStock > 0 ? 1 : 0) - (a.sampleStock > 0 ? 1 : 0);
+      const availA = typeof a.inStock === 'boolean' ? a.inStock : a.sampleStock > 0;
+      const availB = typeof b.inStock === 'boolean' ? b.inStock : b.sampleStock > 0;
+      return (availB ? 1 : 0) - (availA ? 1 : 0);
     })
     .slice(0, limit);
 }

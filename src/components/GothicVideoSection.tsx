@@ -41,45 +41,61 @@ export function GothicVideoSection({
   }, []);
 
   const activeSrc = isMobileViewport ? mobileVideoSrc : videoSrc;
+  const [shouldLoadVideo, setShouldLoadVideo] = useState(
+    () => typeof IntersectionObserver === 'undefined',
+  );
 
-  // Ensure smooth muted autoplay when visible and pause off-screen for mobile GPU/battery efficiency
+  // Lazy-load campaign video only when scrolled near the viewport, and pause off-screen
   useEffect(() => {
-    const video = videoRef.current;
     const section = sectionRef.current;
-    if (!video || !section) return;
+    if (!section || typeof IntersectionObserver === 'undefined') {
+      setShouldLoadVideo(true);
+      return;
+    }
 
-    const tryPlay = () => {
-      if (prefersReduced) return;
-      video.muted = true;
-      const playPromise = video.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          // Autoplay may be blocked by OS low-power mode; poster frame remains clean.
-        });
-      }
-    };
-
-    video.load();
-    tryPlay();
-
-    if (typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries.some((entry) => entry.isIntersecting);
         if (visible) {
-          tryPlay();
+          setShouldLoadVideo(true);
+        }
+        const video = videoRef.current;
+        if (!video) return;
+        if (visible && !prefersReduced) {
+          video.muted = true;
+          const playPromise = video.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {
+              // Autoplay may be blocked by OS low-power mode; poster frame remains clean.
+            });
+          }
         } else {
           video.pause();
         }
       },
-      { rootMargin: '140px 0px', threshold: 0.05 },
+      { rootMargin: '260px 0px', threshold: 0.01 },
     );
     observer.observe(section);
 
     return () => {
       observer.disconnect();
     };
-  }, [activeSrc, prefersReduced]);
+  }, [prefersReduced]);
+
+  useEffect(() => {
+    if (!shouldLoadVideo) return;
+    const video = videoRef.current;
+    if (!video) return;
+    video.load();
+    if (prefersReduced) return;
+    video.muted = true;
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        // Poster frame remains clean if autoplay is blocked.
+      });
+    }
+  }, [activeSrc, prefersReduced, shouldLoadVideo]);
 
   return (
     <section
@@ -92,14 +108,14 @@ export function GothicVideoSection({
       <div className="relative h-[74svh] min-h-[440px] max-h-[760px] w-full overflow-hidden bg-[#07080A] sm:h-auto sm:aspect-[16/9] sm:min-h-[500px] sm:max-h-[86svh]">
         <video
           ref={videoRef}
-          key={activeSrc}
-          src={activeSrc}
+          key={shouldLoadVideo ? activeSrc : 'poster-only'}
+          src={shouldLoadVideo ? activeSrc : undefined}
           poster={posterSrc}
-          autoPlay={!prefersReduced}
+          autoPlay={shouldLoadVideo && !prefersReduced}
           muted
           loop
           playsInline
-          preload="metadata"
+          preload={shouldLoadVideo ? 'metadata' : 'none'}
           aria-hidden="true"
           className="h-full w-full object-cover object-center"
         />
@@ -123,7 +139,7 @@ export function GothicVideoSection({
             transition={{ duration: 0.65, ease: EASE_EDITORIAL }}
             className="font-mono-archive text-[10px] tracking-[0.34em] text-[#D8DEE8]/90 uppercase sm:text-[11px]"
           >
-            NYXDRIP · Campaign Film
+            Campaign Film
           </motion.p>
 
           <div className="flex w-full max-w-[1380px] flex-col items-center justify-center px-1">

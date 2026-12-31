@@ -7,10 +7,13 @@ import {
   MapPin,
   ShieldCheck,
   Smartphone,
+  Tag,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { useCart } from '../context/CartContext';
-import { useDemoCustomer } from '../context/DemoCustomerContext';
+import { DELIVERY_CHARGE_PER_PRODUCT, useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
+import { fetchVerifiedOrderTotals, type OrderTotals } from '../lib/pricing';
 import { formatPrice } from '../data/inventory';
 import type {
   AccessoryCategoryId,
@@ -77,17 +80,18 @@ export function CheckoutPage({
   onGoPolicies,
 }: CheckoutPageProps) {
   const {
+    items,
     lineItems,
+    itemCount,
     subtotal,
-    shippingTier,
     appliedCoupon,
     couponDiscount,
-    appliedReferral,
-    referralDiscount,
+    applyCoupon,
+    removeCoupon,
     shippingCost,
     totalAmount,
   } = useCart();
-  const { addresses, profile, isSignedIn } = useDemoCustomer();
+  const { addresses, profile, isSignedIn } = useAuth();
 
   const [fullName, setFullName] = useState(isSignedIn ? profile.fullName : '');
   const [email, setEmail] = useState(isSignedIn ? profile.email : '');
@@ -99,7 +103,26 @@ export function CheckoutPage({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
   const [upiId, setUpiId] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [verifyingTotals, setVerifyingTotals] = useState(false);
+  const [verifiedTotals, setVerifiedTotals] = useState<OrderTotals | null>(null);
   const [reviewReady, setReviewReady] = useState(false);
+  const [couponInput, setCouponInput] = useState('');
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [couponFeedback, setCouponFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const handleApplyCoupon = async () => {
+    setApplyingCoupon(true);
+    setCouponFeedback(null);
+    setVerifiedTotals(null);
+    setReviewReady(false);
+    try {
+      const res = await applyCoupon(couponInput, email);
+      setCouponFeedback({ ok: res.ok, msg: res.message });
+      if (res.ok) setCouponInput('');
+    } finally {
+      setApplyingCoupon(false);
+    }
+  };
 
   const fillFromSavedAddress = (addrId: string) => {
     const found = addresses.find((a) => a.id === addrId);
@@ -113,7 +136,7 @@ export function CheckoutPage({
     if (!email && profile.email) setEmail(profile.email);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (lineItems.length === 0) return;
 
@@ -131,8 +154,34 @@ export function CheckoutPage({
     }
 
     setErrorMsg('');
-    setReviewReady(true);
+    setVerifyingTotals(true);
+    try {
+      const checked = await fetchVerifiedOrderTotals(
+        items,
+        subtotal,
+        couponDiscount,
+        appliedCoupon?.code || null,
+        email,
+      );
+      if (appliedCoupon && checked.discountValid === false) {
+        removeCoupon();
+        setCouponFeedback({
+          ok: false,
+          msg: checked.discountReason || 'Discount code is no longer valid and was removed.',
+        });
+      }
+      setVerifiedTotals(checked);
+      setReviewReady(true);
+    } finally {
+      setVerifyingTotals(false);
+    }
   };
+
+  const displaySubtotal = verifiedTotals?.subtotal ?? subtotal;
+  const displayItemCount = verifiedTotals?.itemCount ?? itemCount;
+  const displayDelivery = verifiedTotals?.deliveryCharge ?? shippingCost;
+  const displayDiscount = verifiedTotals?.discountAmount ?? couponDiscount;
+  const displayTotal = verifiedTotals?.finalPayableAmount ?? totalAmount;
 
   return (
     <main className="nyx-inner-chamber relative min-h-[100svh] overflow-x-clip pt-16 text-[#ECEEF4] lg:pt-[72px]">
@@ -471,13 +520,12 @@ export function CheckoutPage({
                   {lineItems.map(({ product, variant, quantity, lineTotal }) => {
                     const leadView = product.gallery[0];
                     const isLight = leadView?.surface === 'light';
-                    const isContain = leadView?.fit === 'contain';
                     return (
                       <li
                         key={`${product.id}-${variant}`}
                         className="flex items-center gap-3.5 py-3.5"
                       >
-                        <TiltCard3D maxTilt={8} glareTone="ice" className="h-16 w-14 shrink-0">
+                        <TiltCard3D maxTilt={8} glareTone="ice" className="aspect-[4/3] w-20 shrink-0">
                           <div
                             className={`h-full w-full overflow-hidden border border-[#B8C4DA]/22 ${
                               isLight ? 'bg-white' : 'bg-[#030304]'
@@ -487,9 +535,7 @@ export function CheckoutPage({
                               src={product.thumbnail || product.image}
                               alt={product.name}
                               objectPosition={product.imagePosition}
-                              className={`h-full w-full ${
-                                isContain ? 'object-contain p-1.5' : 'object-cover'
-                              }`}
+                              className="h-full w-full object-contain p-1"
                             />
                           </div>
                         </TiltCard3D>
@@ -507,33 +553,91 @@ export function CheckoutPage({
                   })}
                 </ul>
 
-                <div className="mt-5 space-y-2.5 border-t border-[#B8C4DA]/14 pt-5 text-sm">
-                  <div className="flex justify-between text-[#BFC8D8]">
-                    <span>Subtotal</span>
-                    <span className="font-mono-archive tabular-nums">{formatPrice(subtotal)}</span>
+                {/* Clean Server-Validated Discount Code Input */}
+                <div className="mt-5 space-y-2 border-t border-[#B8C4DA]/14 pt-5">
+                  <label
+                    htmlFor="nyx-checkout-discount-input"
+                    className="flex items-center gap-2 text-[10.5px] tracking-[0.16em] text-[#9EA5B0] uppercase"
+                  >
+                    <Tag size={12} strokeWidth={1.5} />
+                    <span>Discount Code</span>
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="nyx-checkout-discount-input"
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value);
+                        if (couponFeedback) setCouponFeedback(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleApplyCoupon();
+                        }
+                      }}
+                      autoComplete="off"
+                      aria-label="Discount code"
+                      className="min-h-[40px] flex-1 border border-[#34363A] bg-[#07080C]/90 px-3 text-xs tracking-[0.1em] text-[#F5F5F7] uppercase focus:border-[#C8CDD6] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={applyingCoupon}
+                      onClick={() => void handleApplyCoupon()}
+                      className="min-h-[40px] shrink-0 cursor-pointer border border-[#34363A] bg-[#1B1D22] px-4 text-[11px] font-medium tracking-[0.14em] text-[#F5F5F7] uppercase transition-colors hover:border-[#C8CDD6] disabled:opacity-50"
+                    >
+                      {applyingCoupon ? 'Checking…' : 'Apply'}
+                    </button>
                   </div>
-                  {couponDiscount > 0 && (
-                    <div className="flex justify-between text-[#E8EDF8]">
-                      <span>Coupon ({appliedCoupon?.code})</span>
-                      <span className="font-mono-archive tabular-nums">
-                        -{formatPrice(couponDiscount)}
+                  {appliedCoupon && (
+                    <div className="flex items-center justify-between text-xs text-[#C8CDD6]">
+                      <span>
+                        Applied: <span className="font-mono-archive">{appliedCoupon.code}</span>
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          removeCoupon();
+                          setVerifiedTotals(null);
+                          setReviewReady(false);
+                        }}
+                        aria-label="Remove discount code"
+                        className="inline-flex cursor-pointer items-center gap-1 text-[#898B91] hover:text-[#F5F5F7]"
+                      >
+                        <X size={12} /> Remove
+                      </button>
                     </div>
                   )}
-                  {referralDiscount > 0 && (
+                  {couponFeedback && !appliedCoupon && (
+                    <p role="alert" className="text-[11px] text-[#C496A4]">
+                      {couponFeedback.msg}
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-5 space-y-2.5 border-t border-[#B8C4DA]/14 pt-5 text-sm">
+                  <div className="flex justify-between text-[#BFC8D8]">
+                    <span>Product Subtotal</span>
+                    <span className="font-mono-archive tabular-nums">
+                      {formatPrice(displaySubtotal)}
+                    </span>
+                  </div>
+                  {displayDiscount > 0 && (
                     <div className="flex justify-between text-[#E8EDF8]">
-                      <span>Referral ({appliedReferral?.code})</span>
+                      <span>Discount ({appliedCoupon?.code})</span>
                       <span className="font-mono-archive tabular-nums">
-                        -{formatPrice(referralDiscount)}
+                        -{formatPrice(displayDiscount)}
                       </span>
                     </div>
                   )}
                   <div className="flex justify-between text-[#BFC8D8]">
                     <span>
-                      Shipping ({shippingTier === 'express' ? 'Express Air' : 'Standard'})
+                      Delivery Charges ({displayItemCount} ×{' '}
+                      {formatPrice(DELIVERY_CHARGE_PER_PRODUCT)})
                     </span>
                     <span className="font-mono-archive tabular-nums">
-                      {shippingCost === 0 ? 'Complimentary' : formatPrice(shippingCost)}
+                      {formatPrice(displayDelivery)}
                     </span>
                   </div>
                   <div className="flex justify-between text-[#BFC8D8]">
@@ -542,20 +646,23 @@ export function CheckoutPage({
                       {getPaymentLabel(paymentMethod)}
                     </span>
                   </div>
-                  <div className="flex items-baseline justify-between border-t border-[#B8C4DA]/14 pt-4">
-                    <span className="text-xs tracking-[0.18em] text-[#95A0B4] uppercase">Total</span>
+                  <div className="flex items-baseline justify-between gap-4 border-t border-[#B8C4DA]/14 pt-4">
+                    <span className="text-xs tracking-[0.18em] text-[#95A0B4] uppercase">
+                      Final Payable Amount
+                    </span>
                     <span className="font-mono-archive text-2xl text-[#F4F6FA] tabular-nums">
-                      {formatPrice(totalAmount)}
+                      {formatPrice(displayTotal)}
                     </span>
                   </div>
                 </div>
 
                 <MagneticButton
                   type="submit"
-                  className="nyx-chrome-cta mt-7 inline-flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 px-6 text-xs font-semibold tracking-[0.2em] uppercase"
+                  disabled={verifyingTotals}
+                  className="nyx-chrome-cta mt-7 inline-flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 px-6 text-xs font-semibold tracking-[0.2em] uppercase disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Lock size={13} strokeWidth={1.8} />
-                  <span>Continue to Payment</span>
+                  <span>{verifyingTotals ? 'Verifying Total…' : 'Continue to Payment'}</span>
                 </MagneticButton>
 
                 <p className="mt-3.5 flex items-center justify-center gap-1.5 text-center text-[10.5px] tracking-[0.1em] text-[#95A0B4]">

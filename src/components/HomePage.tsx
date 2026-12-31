@@ -1,10 +1,12 @@
 import { AnimatePresence, motion, useScroll } from 'framer-motion';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, ShoppingBag } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { useDemoCustomer } from '../context/DemoCustomerContext';
+import { isProductInStock, useProducts } from '../context/ProductsContext';
 import { OFFICIAL_CONTACT } from '../data/contact';
-import { formatPrice, getCategoryLabel, SAMPLE_PRODUCTS } from '../data/inventory';
+import { formatPrice, getCategoryLabel } from '../data/inventory';
+import { selectCuratedBestSellers } from '../lib/bestSellers';
 import type {
   AccessoryCategoryId,
   AccountTab,
@@ -33,7 +35,7 @@ interface HomePageProps {
   onGoPolicies: (tab?: PolicyTab) => void;
 }
 
-const BEST_SELLERS = SAMPLE_PRODUCTS.filter((p) => p.isBestSeller ?? p.isFeatured);
+
 
 const VISUAL_CATEGORIES: {
   id: Exclude<AccessoryCategoryId, 'all'>;
@@ -117,9 +119,6 @@ const VISUAL_CATEGORIES: {
   },
 ];
 
-function getCategoryCount(catId: Exclude<AccessoryCategoryId, 'all'>): number {
-  return SAMPLE_PRODUCTS.filter((p) => p.category === catId).length;
-}
 
 export function HomePage({
   ready,
@@ -145,7 +144,21 @@ export function HomePage({
   const [catScrollRight, setCatScrollRight] = useState(true);
 
   const { addItem } = useCart();
-  const { newsletterEmail, subscribeNewsletter } = useDemoCustomer();
+  const { newsletterEmail, subscribeNewsletter } = useAuth();
+  const { products } = useProducts();
+  const bestSellers = useMemo(
+    () => selectCuratedBestSellers(products, 7),
+    [products],
+  );
+  const categoryCountMap = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      counts.set(p.category, (counts.get(p.category) || 0) + 1);
+    }
+    return counts;
+  }, [products]);
+  const getCategoryCount = (catId: Exclude<AccessoryCategoryId, 'all'>): number =>
+    categoryCountMap.get(catId) || 0;
 
   const { scrollYProgress } = useScroll({
     target: heroRef,
@@ -200,7 +213,7 @@ export function HomePage({
   };
 
   const handleQuickAdd = (product: Product) => {
-    if (product.sampleStock <= 0) return;
+    if (!isProductInStock(product)) return;
     addItem(product.id, product.variants[0] || 'One Size', 1, false);
     setRecentlyAddedId(product.id);
     if (addedTimerRef.current !== null) window.clearTimeout(addedTimerRef.current);
@@ -276,34 +289,6 @@ export function HomePage({
             className="mb-3 block h-6 w-[1px] origin-top bg-gradient-to-b from-[#E8EBF0]/60 via-[#B8BEC8]/30 to-transparent sm:mb-3.5 sm:h-7"
           />
 
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={
-              zooming
-                ? { opacity: 0, y: 10, scale: 0.96 }
-                : ready
-                  ? { opacity: 1, y: 0, scale: 1 }
-                  : { opacity: 0, y: 12, scale: 1 }
-            }
-            transition={{
-              duration: zooming ? 0.24 : 0.88,
-              delay: zooming ? 0 : 0.12,
-              ease: [0.16, 1, 0.3, 1],
-            }}
-            className="flex flex-col items-center"
-          >
-            <h1 className="font-display nyx-luxury-wordmark pl-[0.46em] text-center text-[clamp(1.65rem,2.95vw,2.55rem)] leading-none font-medium tracking-[0.46em] uppercase select-none sm:pl-[0.52em] sm:tracking-[0.52em]">
-              NYXDRIP
-            </h1>
-
-            <span
-              aria-hidden="true"
-              className="font-display pointer-events-none mt-0.5 pl-[0.46em] text-center text-[clamp(1.65rem,2.95vw,2.55rem)] leading-none font-medium tracking-[0.46em] text-[#C8CDD6] uppercase opacity-[0.14] blur-[1.6px] select-none scale-y-[-0.58] [mask-image:linear-gradient(to_bottom,rgba(0,0,0,0.65),transparent_85%)] sm:pl-[0.52em] sm:tracking-[0.52em]"
-            >
-              NYXDRIP
-            </span>
-          </motion.div>
-
           <motion.button
             type="button"
             onClick={handleShopNow}
@@ -323,7 +308,7 @@ export function HomePage({
               delay: zooming ? 0 : 0.24,
               ease: [0.16, 1, 0.3, 1],
             }}
-            className="nyx-shop-cta group relative mt-2.5 inline-flex min-h-[46px] cursor-pointer items-center gap-3.5 overflow-hidden rounded-[2px] px-7 py-3 text-[#F6F8FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F2F5FA] sm:mt-3 sm:min-h-[48px] sm:gap-4 sm:px-8"
+            className="nyx-shop-cta group relative mt-2.5 inline-flex min-h-[48px] cursor-pointer items-center gap-3.5 overflow-hidden rounded-[2px] px-8 py-3 text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F2F5FA] sm:mt-3 sm:min-h-[50px] sm:gap-4 sm:px-9"
           >
             <span
               aria-hidden="true"
@@ -332,14 +317,14 @@ export function HomePage({
 
             <span
               aria-hidden="true"
-              className="relative z-[1] inline-flex items-center -space-x-[5px] text-[#E6EBF3]"
+              className="relative z-[1] inline-flex items-center -space-x-[5px] text-[#FFFFFF]"
             >
-              <ChevronRight size={15} strokeWidth={2.05} className="nyx-arrow-1" />
-              <ChevronRight size={15} strokeWidth={2.05} className="nyx-arrow-2" />
-              <ChevronRight size={15} strokeWidth={2.05} className="nyx-arrow-3" />
+              <ChevronRight size={16} strokeWidth={2.4} className="nyx-arrow-1" />
+              <ChevronRight size={16} strokeWidth={2.4} className="nyx-arrow-2" />
+              <ChevronRight size={16} strokeWidth={2.4} className="nyx-arrow-3" />
             </span>
 
-            <span className="relative z-[1] font-sans text-[12px] font-semibold tracking-[0.32em] uppercase transition-all duration-300 group-hover:tracking-[0.37em] group-focus-visible:tracking-[0.37em] sm:text-[12.5px]">
+            <span className="relative z-[1] font-sans text-[13px] font-extrabold tracking-[0.28em] text-[#FFFFFF] uppercase transition-all duration-300 group-hover:tracking-[0.33em] group-focus-visible:tracking-[0.33em] sm:text-[13.5px] sm:tracking-[0.3em]">
               Shop Now
             </span>
 
@@ -367,7 +352,7 @@ export function HomePage({
 
       {/* SECTION 2: BEST SELLERS — LUMINOUS PEARL & LIQUID CHROME (LIGHT) */}
       <ProductWheel3D
-        products={BEST_SELLERS}
+        products={bestSellers}
         categoryLabel="Best Sellers"
         eyebrow="Signature Archive"
         title="Best Sellers"
@@ -568,7 +553,7 @@ export function HomePage({
           >
             <div>
               <p className="text-[10.5px] tracking-[0.28em] text-[#555C69] uppercase sm:text-[11px]">
-                Complete Collection · {SAMPLE_PRODUCTS.length} Pieces
+                Complete Collection · {products.length} Pieces
               </p>
               <h2 className="font-display nyx-wordmark-dark mt-2 text-[clamp(1.75rem,3.6vw,2.75rem)] leading-tight font-normal tracking-[0.12em] uppercase">
                 All Products
@@ -592,8 +577,8 @@ export function HomePage({
           </motion.div>
 
           <div className="grid grid-cols-2 gap-x-3.5 gap-y-8 sm:gap-x-6 sm:gap-y-11 lg:grid-cols-3 lg:gap-x-8 lg:gap-y-14">
-            {SAMPLE_PRODUCTS.map((product, idx) => {
-              const inStock = product.sampleStock > 0;
+            {products.map((product, idx) => {
+              const inStock = isProductInStock(product);
               const justAdded = recentlyAddedId === product.id;
               const hasDiscount = Boolean(
                 product.originalPrice && product.originalPrice > product.price,
@@ -621,14 +606,16 @@ export function HomePage({
                     type="button"
                     onClick={() => onSelectProduct(product)}
                     aria-label={`Inspect ${product.name}`}
-                    className="relative aspect-[3/4] w-full cursor-pointer overflow-hidden border border-[#14161A]/12 bg-[#121418] shadow-[0_10px_28px_rgba(14,17,24,0.1)] transition-all duration-400 group-hover:-translate-y-0.5 group-hover:border-[#14161A]/38 group-hover:shadow-[0_22px_44px_rgba(14,17,24,0.22)]"
+                    className={`relative aspect-[4/3] w-full cursor-pointer overflow-hidden border border-[#14161A]/12 shadow-[0_10px_28px_rgba(14,17,24,0.1)] transition-all duration-400 group-hover:-translate-y-0.5 group-hover:border-[#14161A]/38 group-hover:shadow-[0_22px_44px_rgba(14,17,24,0.22)] ${
+                      product.gallery[0]?.surface === 'light' ? 'bg-white' : 'bg-[#030304]'
+                    }`}
                   >
                     <SafeImage
-                      src={product.image}
+                      src={product.thumbnail || product.image}
                       alt={product.name}
                       objectPosition={product.imagePosition}
                       fallbackTitle={product.name}
-                      className={`h-full w-full object-cover transition-transform duration-600 ease-out group-hover:scale-[1.045] ${
+                      className={`h-full w-full object-contain p-2.5 transition-transform duration-600 ease-out group-hover:scale-[1.04] sm:p-3.5 ${
                         !inStock ? 'grayscale brightness-75' : ''
                       }`}
                     />
@@ -749,7 +736,7 @@ export function HomePage({
           {/* Top Eyebrow Strip */}
           <div className="flex items-center justify-between border-b border-[#14161A]/18 pb-4 font-mono-archive text-[10px] tracking-[0.26em] text-[#4E5562] uppercase sm:text-[10.5px]">
             <span>00 · Brand Manifesto</span>
-            <span>About NYXDRIP</span>
+            <span>About</span>
           </div>
 
           {/* Asymmetric Monumental Typography Layout */}
