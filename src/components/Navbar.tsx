@@ -27,7 +27,7 @@ export function Navbar({
   onOpenSearch,
 }: NavbarProps) {
   const { itemCount, openDrawer } = useCart();
-  const { isSignedIn, profile } = useAuth();
+  const { isSignedIn, isAdmin, profile } = useAuth();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const bagControls = useAnimationControls();
@@ -116,6 +116,15 @@ export function Navbar({
 
         {/* Zone 3: Search + Minimal Account Outline Icon + Matching Silver Outline Bag Icon + Mobile Menu */}
         <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
+          {isSignedIn && isAdmin && (
+            <button
+              type="button"
+              onClick={() => window.location.assign('/admin')}
+              className="hidden min-h-9 cursor-pointer items-center border border-[#7C8492]/45 px-3 text-[9px] tracking-[0.16em] text-[#E8EAF0] uppercase transition-colors hover:border-[#E8EAF0] hover:bg-[#E8EAF0] hover:text-[#090909] sm:inline-flex"
+            >
+              Admin
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenSearch}
