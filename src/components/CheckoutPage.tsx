@@ -13,6 +13,7 @@ import {
 import { useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { supabase } from '../lib/supabase';
 import { fetchVerifiedOrderTotals, type OrderTotals } from '../lib/pricing';
 import { formatPrice } from '../data/inventory';
 import type {
@@ -87,10 +88,12 @@ export function CheckoutPage({
     couponDiscount,
     applyCoupon,
     removeCoupon,
+    clearCart,
     shippingCost,
     totalAmount,
   } = useCart();
   const { addresses, profile, isSignedIn } = useAuth();
+  const [paymentLoading, setPaymentLoading] = useState(false);
 
   const [fullName, setFullName] = useState(isSignedIn ? profile.fullName : '');
   const [email, setEmail] = useState(isSignedIn ? profile.email : '');
@@ -173,6 +176,81 @@ export function CheckoutPage({
       setReviewReady(true);
     } finally {
       setVerifyingTotals(false);
+    }
+  };
+
+
+  const handlePayNow = async () => {
+    if (!reviewReady || !verifiedTotals || paymentLoading) return;
+    setErrorMsg('');
+    if (!supabase) { setErrorMsg('Payment service is unavailable. Please try again later.'); return; }
+    if (appliedCoupon && verifiedTotals.discountAmount > 0) {
+      setErrorMsg('Server-side coupon deduction is not configured yet. Remove the discount code to continue safely; no payment has been started.');
+      return;
+    }
+    if (!verifiedTotals.verifiedByBackend) {
+      setErrorMsg('Could not verify the final amount with the server. Please retry before paying.');
+      return;
+    }
+    setPaymentLoading(true);
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (sessionError || !accessToken) throw new Error('Checkout session unavailable. Refresh and try again.');
+      const { data: created, error: createError } = await supabase.functions.invoke('create-payment', {
+        body: {
+          items: items.map((item) => ({ product_id: item.productId, quantity: item.quantity })),
+          shipping_address: { full_name: fullName.trim(), email: email.trim(), phone: phone.trim(), address: address.trim(), city: city.trim(), postal_code: postalCode.trim(), country: country.trim() },
+          payment_method: paymentMethod === 'upi' ? 'upi' : 'card',
+        },
+        headers: { Authorization: 'Bearer ' + accessToken },
+      });
+      if (createError || !created?.razorpay_order_id || !created?.key_id) {
+        throw new Error(created?.error || createError?.message || 'Could not start payment. Please retry.');
+      }
+      if (Number(created.amount) !== Math.round(verifiedTotals.finalPayableAmount * 100)) {
+        throw new Error('Server total changed. Refresh checkout and verify the order again.');
+      }
+      const loadRazorpay = () => new Promise<boolean>((resolve) => {
+        if ((window as any).Razorpay) return resolve(true);
+        const script = document.createElement('script');
+        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => resolve(false);
+        document.body.appendChild(script);
+      });
+      if (!(await loadRazorpay())) throw new Error('Could not load secure Razorpay checkout. Check connection and retry.');
+      const checkout = new (window as any).Razorpay({
+        key: created.key_id, amount: created.amount, currency: created.currency || 'INR',
+        name: 'NYXDRIPSTORE', description: 'Order payment', order_id: created.razorpay_order_id,
+        prefill: { name: fullName.trim(), email: email.trim(), contact: phone.trim() },
+        notes: { nyx_order_id: created.nyx_order_id }, theme: { color: '#AEB8CC' },
+        modal: { ondismiss: () => { setPaymentLoading(false); setErrorMsg('Payment window closed. Your order remains pending.'); } },
+        handler: async (response: any) => {
+          try {
+            const { data: verified, error: verifyError } = await supabase.functions.invoke('verify-payment', {
+              body: { nyx_order_id: created.nyx_order_id, razorpay_payment_id: response.razorpay_payment_id, razorpay_order_id: response.razorpay_order_id, razorpay_signature: response.razorpay_signature },
+              headers: { Authorization: 'Bearer ' + accessToken },
+            });
+            if (verifyError || verified?.ok !== true) throw new Error(verified?.error || verifyError?.message || 'Payment verification pending. Contact support before retrying.');
+            clearCart();
+            setPaymentLoading(false);
+            onGoHome();
+          } catch (err) {
+            setErrorMsg(err instanceof Error ? err.message : 'Payment verification failed. Contact support.');
+            setPaymentLoading(false);
+          }
+        },
+      });
+      checkout.on('payment.failed', (response: any) => {
+        setErrorMsg(response?.error?.description || 'Payment failed. You can retry checkout.');
+        setPaymentLoading(false);
+      });
+      checkout.open();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to start payment.');
+      setPaymentLoading(false);
     }
   };
 
@@ -487,21 +565,11 @@ export function CheckoutPage({
               )}
 
               {reviewReady && (
-                <div
-                  role="status"
-                  className="nyx-accent-active flex items-start gap-3 border px-4 py-4 text-xs leading-relaxed text-[#E4E9F4] sm:px-5"
-                >
+                <div role="status" className="nyx-accent-active flex items-start gap-3 border px-4 py-4 text-xs leading-relaxed text-[#E4E9F4] sm:px-5">
                   <Info size={16} strokeWidth={1.6} className="mt-0.5 shrink-0 text-[#9AB8EB]" />
                   <div>
-                    <p className="font-medium tracking-[0.06em] text-[#F4F6FA] uppercase">
-                      Payment Integration Pending
-                    </p>
-                    <p className="mt-1 text-[#B4BDCE]">
-                      Your delivery details and selected payment option (
-                      <span className="text-[#F4F6FA]">{getPaymentLabel(paymentMethod)}</span>) are
-                      ready. Online payments are not yet live — no order has been placed and no
-                      amount has been charged. Your bag remains saved.
-                    </p>
+                    <p className="font-medium tracking-[0.06em] text-[#F4F6FA] uppercase">Amount verified</p>
+                    <p className="mt-1 text-[#B4BDCE]">Your delivery details and {getPaymentLabel(paymentMethod)} selection are ready. Razorpay will open securely when you continue.</p>
                   </div>
                 </div>
               )}
@@ -653,18 +721,21 @@ export function CheckoutPage({
                   </div>
                 </div>
 
-                <MagneticButton
-                  type="submit"
-                  disabled={verifyingTotals}
-                  className="nyx-chrome-cta mt-7 inline-flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 px-6 text-xs font-semibold tracking-[0.2em] uppercase disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <Lock size={13} strokeWidth={1.8} />
-                  <span>{verifyingTotals ? 'Verifying Total…' : 'Continue to Payment'}</span>
-                </MagneticButton>
+                {!reviewReady ? (
+                  <MagneticButton type="submit" disabled={verifyingTotals || paymentLoading} className="nyx-chrome-cta mt-7 inline-flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 px-6 text-xs font-semibold tracking-[0.2em] uppercase disabled:cursor-not-allowed disabled:opacity-60">
+                    <Lock size={13} strokeWidth={1.8} />
+                    <span>{verifyingTotals ? 'Verifying Total…' : 'Review Payment'}</span>
+                  </MagneticButton>
+                ) : (
+                  <MagneticButton type="button" onClick={() => void handlePayNow()} disabled={paymentLoading} className="nyx-chrome-cta mt-7 inline-flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 px-6 text-xs font-semibold tracking-[0.2em] uppercase disabled:cursor-not-allowed disabled:opacity-60">
+                    <Lock size={13} strokeWidth={1.8} />
+                    <span>{paymentLoading ? 'Opening Secure Checkout…' : 'Pay ' + formatPrice(displayTotal)}</span>
+                  </MagneticButton>
+                )}
 
                 <p className="mt-3.5 flex items-center justify-center gap-1.5 text-center text-[10.5px] tracking-[0.1em] text-[#95A0B4]">
                   <ShieldCheck size={13} strokeWidth={1.5} className="shrink-0 text-[#8EB0E8]" />
-                  <span>UPI · Credit Card · Debit Card — No charge yet</span>
+                  <span>UPI · Credit Card · Debit Card — Secure Razorpay Checkout</span>
                 </p>
               </div>
             </aside>
