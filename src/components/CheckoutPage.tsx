@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { DELIVERY_CHARGE_PER_ORDER, useCart } from '../context/CartContext';
+import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { fetchVerifiedOrderTotals, type OrderTotals } from '../lib/pricing';
 import { formatPrice } from '../data/inventory';
