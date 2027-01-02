@@ -152,6 +152,7 @@ export interface VerifiedTotalsExtended extends OrderTotals {
   discountCode: string | null;
   discountValid: boolean | null;
   discountReason: string | null;
+  verificationError?: string;
 }
 
 /**
@@ -180,6 +181,7 @@ export async function fetchVerifiedOrderTotals(
     discountCode: null,
     discountValid: null,
     discountReason: null,
+    verificationError: !supabase || !isSupabaseConfigured ? 'Supabase client is not configured.' : 'Cart is empty.',
   };
 
   if (!supabase || !isSupabaseConfigured || items.length === 0) {
@@ -242,7 +244,7 @@ export async function fetchVerifiedOrderTotals(
     });
 
     if (error || !data) {
-      return fallback;
+      return { ...fallback, verificationError: error?.message || 'calculate_order_totals returned no data.' };
     }
 
     const row = (Array.isArray(data) ? data[0] : data) as Partial<BackendTotalsRow>;
@@ -256,7 +258,7 @@ export async function fetchVerifiedOrderTotals(
       !Number.isFinite(serverDelivery) ||
       !Number.isFinite(serverTotal)
     ) {
-      return fallback;
+      return { ...fallback, verificationError: `Invalid RPC totals payload: item_count=${String(row.item_count)}, subtotal=${String(row.subtotal)}, delivery_charge=${String(row.delivery_charge)}, total_amount=${String(row.total_amount)}` };
     }
 
     const safeDiscount = Math.max(0, Math.min(serverSubtotal, Math.round(discountCode ? 0 : discountAmount)));
@@ -277,7 +279,7 @@ export async function fetchVerifiedOrderTotals(
       discountValid: discountCode ? false : null,
       discountReason: discountCode ? 'Discount code could not be verified on the server.' : null,
     };
-  } catch {
-    return fallback;
+  } catch (err) {
+    return { ...fallback, verificationError: err instanceof Error ? err.message : String(err) };
   }
 }
