@@ -28,6 +28,13 @@ BEGIN
   ELSIF NEW.category_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.category_id IS DISTINCT FROM OLD.category_id) THEN
     SELECT slug INTO NEW.category FROM public.categories WHERE id = NEW.category_id;
   END IF;
+  IF TG_OP = 'INSERT' THEN
+    NEW.is_active := COALESCE(NEW.is_visible, NEW.is_active, true);
+  ELSIF NEW.is_visible IS DISTINCT FROM OLD.is_visible THEN
+    NEW.is_active := NEW.is_visible;
+  ELSIF NEW.is_active IS DISTINCT FROM OLD.is_active THEN
+    NEW.is_visible := NEW.is_active;
+  END IF;
   NEW.in_stock := COALESCE(NEW.stock_quantity, 0) > 0;
   NEW.compare_at_price := COALESCE(NEW.original_price, NEW.compare_at_price);
   RETURN NEW;
