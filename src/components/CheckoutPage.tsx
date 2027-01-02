@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
-import { fetchVerifiedOrderTotals, type OrderTotals } from '../lib/pricing';
+import { fetchVerifiedOrderTotals, type VerifiedTotalsExtended } from '../lib/pricing';
 import { formatPrice } from '../data/inventory';
 import type {
   AccessoryCategoryId,
@@ -100,7 +100,7 @@ export function CheckoutPage({
   const [upiId, setUpiId] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [verifyingTotals, setVerifyingTotals] = useState(false);
-  const [verifiedTotals, setVerifiedTotals] = useState<OrderTotals | null>(null);
+  const [verifiedTotals, setVerifiedTotals] = useState<VerifiedTotalsExtended | null>(null);
   const [reviewReady, setReviewReady] = useState(false);
   const fillFromSavedAddress = (addrId: string) => {
     const found = addresses.find((a) => a.id === addrId);
@@ -143,6 +143,9 @@ export function CheckoutPage({
       );
       setVerifiedTotals(checked);
       setReviewReady(true);
+      if (!checked.verifiedByBackend) {
+        setErrorMsg(checked.verificationError || 'Server amount verification failed.');
+      }
     } finally {
       setVerifyingTotals(false);
     }
