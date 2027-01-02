@@ -7,8 +7,6 @@ import {
   MapPin,
   ShieldCheck,
   Smartphone,
-  Tag,
-  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useCart } from '../context/CartContext';
@@ -84,10 +82,6 @@ export function CheckoutPage({
     items,
     lineItems,
     subtotal,
-    appliedCoupon,
-    couponDiscount,
-    applyCoupon,
-    removeCoupon,
     clearCart,
     shippingCost,
     totalAmount,
@@ -108,24 +102,6 @@ export function CheckoutPage({
   const [verifyingTotals, setVerifyingTotals] = useState(false);
   const [verifiedTotals, setVerifiedTotals] = useState<OrderTotals | null>(null);
   const [reviewReady, setReviewReady] = useState(false);
-  const [couponInput, setCouponInput] = useState('');
-  const [applyingCoupon, setApplyingCoupon] = useState(false);
-  const [couponFeedback, setCouponFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
-
-  const handleApplyCoupon = async () => {
-    setApplyingCoupon(true);
-    setCouponFeedback(null);
-    setVerifiedTotals(null);
-    setReviewReady(false);
-    try {
-      const res = await applyCoupon(couponInput, email);
-      setCouponFeedback({ ok: res.ok, msg: res.message });
-      if (res.ok) setCouponInput('');
-    } finally {
-      setApplyingCoupon(false);
-    }
-  };
-
   const fillFromSavedAddress = (addrId: string) => {
     const found = addresses.find((a) => a.id === addrId);
     if (!found) return;
@@ -161,17 +137,10 @@ export function CheckoutPage({
       const checked = await fetchVerifiedOrderTotals(
         items,
         subtotal,
-        couponDiscount,
-        appliedCoupon?.code || null,
+        0,
+        null,
         email,
       );
-      if (appliedCoupon && checked.discountValid === false) {
-        removeCoupon();
-        setCouponFeedback({
-          ok: false,
-          msg: checked.discountReason || 'Discount code is no longer valid and was removed.',
-        });
-      }
       setVerifiedTotals(checked);
       setReviewReady(true);
     } finally {
@@ -184,10 +153,6 @@ export function CheckoutPage({
     if (!reviewReady || !verifiedTotals || paymentLoading) return;
     setErrorMsg('');
     if (!supabase) { setErrorMsg('Payment service is unavailable. Please try again later.'); return; }
-    if (appliedCoupon && verifiedTotals.discountAmount > 0) {
-      setErrorMsg('Server-side coupon deduction is not configured yet. Remove the discount code to continue safely; no payment has been started.');
-      return;
-    }
     if (!verifiedTotals.verifiedByBackend) {
       setErrorMsg('Could not verify the final amount with the server. Please retry before paying.');
       return;
@@ -264,7 +229,6 @@ export function CheckoutPage({
 
   const displaySubtotal = verifiedTotals?.subtotal ?? subtotal;
   const displayDelivery = verifiedTotals?.deliveryCharge ?? shippingCost;
-  const displayDiscount = verifiedTotals?.discountAmount ?? couponDiscount;
   const displayTotal = verifiedTotals?.finalPayableAmount ?? totalAmount;
 
   return (
@@ -414,7 +378,8 @@ export function CheckoutPage({
                         setCity(e.target.value);
                         setReviewReady(false);
                       }}
-                      placeholder="New Delhi"
+                      placeholder="Enter city"
+                      autoComplete="off"
                       className="min-h-[46px] w-full border border-[#B8C4DA]/18 bg-[#07080C]/90 px-3.5 text-sm text-[#F4F6FA] placeholder:text-[#7E879A]/60 transition-colors focus:border-[#8BAEE6] focus:outline-none"
                     />
                   </label>
@@ -430,7 +395,8 @@ export function CheckoutPage({
                         setPostalCode(e.target.value);
                         setReviewReady(false);
                       }}
-                      placeholder="110059"
+                      placeholder="Enter postal code"
+                      autoComplete="postal-code"
                       className="min-h-[46px] w-full border border-[#B8C4DA]/18 bg-[#07080C]/90 px-3.5 text-sm text-[#F4F6FA] placeholder:text-[#7E879A]/60 transition-colors focus:border-[#8BAEE6] focus:outline-none"
                     />
                   </label>
@@ -627,68 +593,6 @@ export function CheckoutPage({
                   })}
                 </ul>
 
-                {/* Clean Server-Validated Discount Code Input */}
-                <div className="mt-5 space-y-2 border-t border-[#B8C4DA]/14 pt-5">
-                  <label
-                    htmlFor="nyx-checkout-discount-input"
-                    className="flex items-center gap-2 text-[10.5px] tracking-[0.16em] text-[#9EA5B0] uppercase"
-                  >
-                    <Tag size={12} strokeWidth={1.5} />
-                    <span>Discount Code</span>
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="nyx-checkout-discount-input"
-                      type="text"
-                      value={couponInput}
-                      onChange={(e) => {
-                        setCouponInput(e.target.value);
-                        if (couponFeedback) setCouponFeedback(null);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          void handleApplyCoupon();
-                        }
-                      }}
-                      autoComplete="off"
-                      aria-label="Discount code"
-                      className="min-h-[40px] flex-1 border border-[#34363A] bg-[#07080C]/90 px-3 text-xs tracking-[0.1em] text-[#F5F5F7] uppercase focus:border-[#C8CDD6] focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={applyingCoupon}
-                      onClick={() => void handleApplyCoupon()}
-                      className="min-h-[40px] shrink-0 cursor-pointer border border-[#34363A] bg-[#1B1D22] px-4 text-[11px] font-medium tracking-[0.14em] text-[#F5F5F7] uppercase transition-colors hover:border-[#C8CDD6] disabled:opacity-50"
-                    >
-                      {applyingCoupon ? 'Checking…' : 'Apply'}
-                    </button>
-                  </div>
-                  {appliedCoupon && (
-                    <div className="flex items-center justify-between text-xs text-[#C8CDD6]">
-                      <span>
-                        Applied: <span className="font-mono-archive">{appliedCoupon.code}</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          removeCoupon();
-                          setVerifiedTotals(null);
-                          setReviewReady(false);
-                        }}
-                        aria-label="Remove discount code"
-                        className="inline-flex cursor-pointer items-center gap-1 text-[#898B91] hover:text-[#F5F5F7]"
-                      >
-                        <X size={12} /> Remove
-                      </button>
-                    </div>
-                  )}
-                  {couponFeedback && !appliedCoupon && (
-                    <p role="alert" className="text-[11px] text-[#C496A4]">
-                      {couponFeedback.msg}
-                    </p>
-                  )}
-                </div>
 
                 <div className="mt-5 space-y-2.5 border-t border-[#B8C4DA]/14 pt-5 text-sm">
                   <div className="flex justify-between text-[#BFC8D8]">
@@ -697,14 +601,6 @@ export function CheckoutPage({
                       {formatPrice(displaySubtotal)}
                     </span>
                   </div>
-                  {displayDiscount > 0 && (
-                    <div className="flex justify-between text-[#E8EDF8]">
-                      <span>Discount ({appliedCoupon?.code})</span>
-                      <span className="font-mono-archive tabular-nums">
-                        -{formatPrice(displayDiscount)}
-                      </span>
-                    </div>
-                  )}
                   <div className="flex justify-between text-[#BFC8D8]">
                     <span>
                       Delivery Charges (flat per order)
