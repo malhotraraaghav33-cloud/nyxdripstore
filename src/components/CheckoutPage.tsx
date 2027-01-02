@@ -157,7 +157,7 @@ export function CheckoutPage({
     setErrorMsg('');
     if (!supabase) { setErrorMsg('Payment service is unavailable. Please try again later.'); return; }
     if (!verifiedTotals.verifiedByBackend) {
-      setErrorMsg('Could not verify the final amount with the server. Please retry before paying.');
+      setErrorMsg(verifiedTotals.verificationError || 'Could not verify the final amount with the server. Please retry before paying.');
       return;
     }
     setPaymentLoading(true);
