@@ -11,7 +11,7 @@
   --color-burgundy-bright: #752f42;
 
   --font-display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
-  --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -41,12 +41,13 @@
   .font-display {
     font-family: var(--font-display);
     font-feature-settings: "kern" 1, "liga" 1, "dlig" 0;
+    font-weight: 700;
   }
 
   .font-editorial-italic {
     font-family: var(--font-display);
     font-style: italic;
-    font-weight: 400;
+    font-weight: 600;
   }
 
   .font-mono-archive {
@@ -963,3 +964,28 @@
   color: transparent;
 }
 
+
+
+/* Premium classical typography and lighter off-screen rendering */
+@media (min-width: 768px) {
+  main > section:not(:first-child) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 760px;
+  }
+}
+
+@media (max-width: 767px) {
+  main > section:not(:first-child) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 620px;
+  }
+}
+
+/* Keep motion and expensive visual effects calm on lower-powered phones */
+@media (max-width: 767px) {
+  .nyx-cinema-pan,
+  .chrome-ray-a,
+  .chrome-ray-b {
+    animation-duration: 24s;
+  }
+}
