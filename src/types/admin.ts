@@ -103,7 +103,8 @@ export interface AdminOrderSummaryRow {
   customer_name: string;
   customer_email: string;
   customer_phone?: string;
-  shipping_address?: string;
+  shipping_address_text?: string;
+  shipping_address?: Record<string, unknown> | string;
   shipping_city?: string;
   shipping_postal_code?: string;
   shipping_country?: string;
