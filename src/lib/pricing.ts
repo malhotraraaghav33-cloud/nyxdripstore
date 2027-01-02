@@ -202,22 +202,25 @@ export async function fetchVerifiedOrderTotals(
 
       if (!error && data) {
         const row = (Array.isArray(data) ? data[0] : data) as Partial<BackendTotalsRow>;
+        const itemCount = Number(row.item_count);
+        const serverSubtotal = Number(row.subtotal);
+        const serverDelivery = Number(row.delivery_charge);
         if (
-          typeof row.item_count === 'number' &&
-          typeof row.subtotal === 'number' &&
-          typeof row.delivery_charge === 'number'
+          Number.isFinite(itemCount) &&
+          Number.isFinite(serverSubtotal) &&
+          Number.isFinite(serverDelivery)
         ) {
           const verifiedDiscount =
-            row.discount_valid === true ? Math.max(0, Math.min(row.subtotal, Math.round(row.discount_amount || 0))) : 0;
-          const expectedDelivery = calculateDeliveryCharge(row.item_count);
-          const verifiedDelivery = row.delivery_charge === expectedDelivery ? row.delivery_charge : expectedDelivery;
+            row.discount_valid === true ? Math.max(0, Math.min(serverSubtotal, Math.round(Number(row.discount_amount) || 0))) : 0;
+          const expectedDelivery = calculateDeliveryCharge(itemCount);
+          const verifiedDelivery = serverDelivery === expectedDelivery ? serverDelivery : expectedDelivery;
           const finalPayableAmount =
-            row.subtotal > 0 ? Math.max(0, row.subtotal - verifiedDiscount) + verifiedDelivery : 0;
+            serverSubtotal > 0 ? Math.max(0, serverSubtotal - verifiedDiscount) + verifiedDelivery : 0;
 
           return {
-            itemCount: row.item_count,
+            itemCount,
             deliveryPerItem: DELIVERY_CHARGE_PER_PRODUCT,
-            subtotal: row.subtotal,
+            subtotal: serverSubtotal,
             deliveryCharge: verifiedDelivery,
             discountAmount: verifiedDiscount,
             finalPayableAmount,
@@ -243,25 +246,29 @@ export async function fetchVerifiedOrderTotals(
     }
 
     const row = (Array.isArray(data) ? data[0] : data) as Partial<BackendTotalsRow>;
+    const itemCount = Number(row.item_count);
+    const serverSubtotal = Number(row.subtotal);
+    const serverDelivery = Number(row.delivery_charge);
+    const serverTotal = Number(row.total_amount);
     if (
-      typeof row.item_count !== 'number' ||
-      typeof row.subtotal !== 'number' ||
-      typeof row.delivery_charge !== 'number' ||
-      typeof row.total_amount !== 'number'
+      !Number.isFinite(itemCount) ||
+      !Number.isFinite(serverSubtotal) ||
+      !Number.isFinite(serverDelivery) ||
+      !Number.isFinite(serverTotal)
     ) {
       return fallback;
     }
 
-    const safeDiscount = Math.max(0, Math.min(row.subtotal, Math.round(discountCode ? 0 : discountAmount)));
-    const expectedDelivery = calculateDeliveryCharge(row.item_count);
-    const verifiedDelivery = row.delivery_charge === expectedDelivery ? row.delivery_charge : expectedDelivery;
+    const safeDiscount = Math.max(0, Math.min(serverSubtotal, Math.round(discountCode ? 0 : discountAmount)));
+    const expectedDelivery = calculateDeliveryCharge(itemCount);
+    const verifiedDelivery = serverDelivery === expectedDelivery ? serverDelivery : expectedDelivery;
     const finalPayableAmount =
-      row.subtotal > 0 ? Math.max(0, row.subtotal - safeDiscount) + verifiedDelivery : 0;
+      serverSubtotal > 0 ? Math.max(0, serverSubtotal - safeDiscount) + verifiedDelivery : 0;
 
     return {
-      itemCount: row.item_count,
+      itemCount,
       deliveryPerItem: DELIVERY_CHARGE_PER_PRODUCT,
-      subtotal: row.subtotal,
+      subtotal: serverSubtotal,
       deliveryCharge: verifiedDelivery,
       discountAmount: safeDiscount,
       finalPayableAmount,
