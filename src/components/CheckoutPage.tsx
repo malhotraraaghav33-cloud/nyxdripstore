@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { DELIVERY_CHARGE_PER_PRODUCT, useCart } from '../context/CartContext';
+import { DELIVERY_CHARGE_PER_ORDER, useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { fetchVerifiedOrderTotals, type OrderTotals } from '../lib/pricing';
 import { formatPrice } from '../data/inventory';
@@ -633,8 +633,7 @@ export function CheckoutPage({
                   )}
                   <div className="flex justify-between text-[#BFC8D8]">
                     <span>
-                      Delivery Charges ({displayItemCount} ×{' '}
-                      {formatPrice(DELIVERY_CHARGE_PER_PRODUCT)})
+                      Delivery Charges (flat per order)
                     </span>
                     <span className="font-mono-archive tabular-nums">
                       {formatPrice(displayDelivery)}
