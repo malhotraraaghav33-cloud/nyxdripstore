@@ -1,6 +1,7 @@
 import { isSupabaseConfigured, supabase } from './supabase';
 
-export const DELIVERY_CHARGE_PER_PRODUCT = 99;
+export const DELIVERY_CHARGE_PER_ORDER = 99;
+export const DELIVERY_CHARGE_PER_PRODUCT = DELIVERY_CHARGE_PER_ORDER;
 
 export interface OrderTotals {
   itemCount: number;
@@ -14,7 +15,7 @@ export interface OrderTotals {
 
 export function calculateDeliveryCharge(itemCount: number): number {
   const safeCount = Math.max(0, Math.floor(Number.isFinite(itemCount) ? itemCount : 0));
-  return safeCount * DELIVERY_CHARGE_PER_PRODUCT;
+  return safeCount > 0 ? DELIVERY_CHARGE_PER_ORDER : 0;
 }
 
 export function calculateOrderTotals({
@@ -38,7 +39,7 @@ export function calculateOrderTotals({
 
   return {
     itemCount: safeItemCount,
-    deliveryPerItem: DELIVERY_CHARGE_PER_PRODUCT,
+    deliveryPerItem: DELIVERY_CHARGE_PER_ORDER,
     subtotal: safeSubtotal,
     deliveryCharge,
     discountAmount: safeDiscount,
@@ -154,7 +155,7 @@ export interface VerifiedTotalsExtended extends OrderTotals {
 }
 
 /**
- * Verifies authoritative subtotal, ₹99-per-item delivery charge, server-validated
+ * Verifies authoritative subtotal, flat ₹99-per-order delivery charge, server-validated
  * discount code (if any), and final payable amount via Supabase PostgreSQL RPC.
  * Never trusts client-supplied prices, delivery fees, or discount amounts when the
  * server responds.
