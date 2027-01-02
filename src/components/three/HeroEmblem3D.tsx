@@ -367,7 +367,7 @@ export function HeroEmblem3D({ zooming, scrollProgressRef }: HeroEmblem3DProps) 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;
-    const dprCap = initW < 768 ? 1.5 : 1.75;
+    const dprCap = initW < 768 ? 1.15 : 1.4;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, dprCap));
     renderer.setSize(initW, initH);
     renderer.setClearColor(0x16171a, 1);
