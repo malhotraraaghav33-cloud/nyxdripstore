@@ -396,7 +396,7 @@ export function CheckoutPage({
                         setReviewReady(false);
                       }}
                       placeholder="Enter postal code"
-                      autoComplete="postal-code"
+                      autoComplete="off"
                       className="min-h-[46px] w-full border border-[#B8C4DA]/18 bg-[#07080C]/90 px-3.5 text-sm text-[#F4F6FA] placeholder:text-[#7E879A]/60 transition-colors focus:border-[#8BAEE6] focus:outline-none"
                     />
                   </label>
