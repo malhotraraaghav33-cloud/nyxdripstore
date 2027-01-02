@@ -357,7 +357,7 @@ export function AdminOrdersPage() {
                   <p className="font-mono-archive text-[10px] tracking-[0.16em] text-[#8B94A6] uppercase">
                     Delivery Address
                   </p>
-                  <p className="mt-1.5 text-[#DCE2EE]">{selectedOrder.shipping_address || '—'}</p>
+                  <p className="mt-1.5 text-[#DCE2EE]">{selectedOrder.shipping_address_text || (typeof selectedOrder.shipping_address === 'string' ? selectedOrder.shipping_address : '—')}</p>
                   <p className="text-[#9BA4B8]">
                     {[selectedOrder.shipping_city, selectedOrder.shipping_postal_code]
                       .filter(Boolean)
@@ -412,7 +412,7 @@ export function AdminOrdersPage() {
                   </dd>
                 </div>
                 <div className="flex justify-between text-[#9BA4B8]">
-                  <dt>Delivery Charge (₹99/unit)</dt>
+                  <dt>Delivery Charge (per order)</dt>
                   <dd className="font-mono-archive tabular-nums">
                     {formatPrice(selectedOrder.shipping_total ?? 0)}
                   </dd>
