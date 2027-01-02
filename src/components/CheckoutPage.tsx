@@ -82,7 +82,6 @@ export function CheckoutPage({
   const {
     items,
     lineItems,
-    itemCount,
     subtotal,
     appliedCoupon,
     couponDiscount,
@@ -178,7 +177,6 @@ export function CheckoutPage({
   };
 
   const displaySubtotal = verifiedTotals?.subtotal ?? subtotal;
-  const displayItemCount = verifiedTotals?.itemCount ?? itemCount;
   const displayDelivery = verifiedTotals?.deliveryCharge ?? shippingCost;
   const displayDiscount = verifiedTotals?.discountAmount ?? couponDiscount;
   const displayTotal = verifiedTotals?.finalPayableAmount ?? totalAmount;
