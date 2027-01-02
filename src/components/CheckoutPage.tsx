@@ -209,6 +209,7 @@ export function CheckoutPage({
           items: items.map((item) => ({ product_id: item.productId, quantity: item.quantity })),
           shipping_address: { full_name: fullName.trim(), email: email.trim(), phone: phone.trim(), address: address.trim(), city: city.trim(), postal_code: postalCode.trim(), country: country.trim() },
           payment_method: paymentMethod === 'upi' ? 'upi' : 'card',
+          expected_total: verifiedTotals.finalPayableAmount,
         },
         headers: { Authorization: 'Bearer ' + accessToken },
       });
