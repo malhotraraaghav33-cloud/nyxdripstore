@@ -292,45 +292,32 @@ export function HomePage({
           <motion.button
             type="button"
             onClick={handleShopNow}
-            aria-label="Shop now and enter the collection"
-            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            aria-label="Enter the NYXDRIP collection"
+            initial={{ opacity: 0, y: 12 }}
             animate={
               zooming
-                ? { opacity: 0, y: 10, scale: 0.95 }
+                ? { opacity: 0, y: 10 }
                 : ready
-                  ? { opacity: 1, y: 0, scale: 1 }
-                  : { opacity: 0, y: 12, scale: 0.96 }
+                  ? { opacity: 1, y: 0 }
+                  : { opacity: 0, y: 12 }
             }
-            whileHover={{ y: -2, scale: 1.02 }}
+            whileHover={{ x: 5 }}
             whileTap={{ scale: 0.97 }}
             transition={{
               duration: zooming ? 0.2 : 0.72,
               delay: zooming ? 0 : 0.24,
               ease: [0.16, 1, 0.3, 1],
             }}
-            className="nyx-shop-cta group relative mt-2.5 inline-flex min-h-[48px] cursor-pointer items-center gap-3.5 overflow-hidden rounded-[2px] px-8 py-3 text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F2F5FA] sm:mt-3 sm:min-h-[50px] sm:gap-4 sm:px-9"
+            className="group mt-3 inline-flex min-h-[42px] cursor-pointer items-center gap-3 border-0 bg-transparent px-1 py-2 text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F2F5FA] sm:mt-3.5"
           >
-            <span
-              aria-hidden="true"
-              className="nyx-shop-cta-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3"
-            />
-
-            <span
-              aria-hidden="true"
-              className="relative z-[1] inline-flex items-center -space-x-[5px] text-[#FFFFFF]"
-            >
-              <ChevronRight size={16} strokeWidth={2.4} className="nyx-arrow-1" />
-              <ChevronRight size={16} strokeWidth={2.4} className="nyx-arrow-2" />
-              <ChevronRight size={16} strokeWidth={2.4} className="nyx-arrow-3" />
+            <span className="font-sans text-[12px] font-bold tracking-[0.32em] uppercase transition-all duration-300 group-hover:tracking-[0.38em] sm:text-[13px]">
+              Enter Collection
             </span>
-
-            <span className="relative z-[1] font-sans text-[13px] font-extrabold tracking-[0.28em] text-[#FFFFFF] uppercase transition-all duration-300 group-hover:tracking-[0.33em] group-focus-visible:tracking-[0.33em] sm:text-[13.5px] sm:tracking-[0.3em]">
-              Shop Now
-            </span>
-
-            <span
+            <ArrowRight
+              size={17}
+              strokeWidth={1.5}
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] origin-left scale-x-0 bg-gradient-to-r from-[#C8CDD6]/40 via-[#FFFFFF] to-[#C8CDD6]/40 transition-transform duration-400 ease-out group-hover:scale-x-100 group-focus-visible:scale-x-100"
+              className="transition-transform duration-300 group-hover:translate-x-1.5"
             />
           </motion.button>
         </div>
