@@ -239,7 +239,7 @@ export function HomePage({
       {/* SECTION 1: Immersive Liquid Chrome 3D Eye Emblem Hero (UNTOUCHED) */}
       <section
         ref={heroRef}
-        className="relative flex min-h-[100svh] w-full flex-col justify-end overflow-hidden bg-[#16171A] pt-24 pb-16 sm:pb-20 lg:pb-24"
+        className="relative flex min-h-[100svh] w-full flex-col justify-end overflow-hidden bg-[#16171A] pt-20 pb-24 sm:pb-28 lg:pb-32"
       >
         <motion.div
           initial={{ scale: 1.09, opacity: 0.72 }}
@@ -270,7 +270,7 @@ export function HomePage({
         />
 
         {/* Lower Center Identity Stack */}
-        <div className="relative z-10 flex w-full flex-col items-center justify-center px-6 pb-[clamp(0.75rem,4.5vh,2.4rem)]">
+        <div className="relative z-10 flex w-full flex-col items-center justify-center px-6 pb-[clamp(1.75rem,9vh,5.5rem)]">
           <motion.span
             aria-hidden="true"
             initial={{ scaleY: 0, opacity: 0 }}
@@ -358,7 +358,7 @@ export function HomePage({
         title="Best Sellers"
         variant="chrome"
         autoRotate
-        autoRotateSpeed={8.5}
+        autoRotateSpeed={3.5}
         openOnCardClick
         onSelectProduct={onSelectProduct}
         onViewAll={() => onEnterCatalogue('all', false, 'best-sellers')}
