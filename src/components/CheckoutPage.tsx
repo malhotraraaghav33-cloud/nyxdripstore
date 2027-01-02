@@ -195,8 +195,15 @@ export function CheckoutPage({
     setPaymentLoading(true);
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const accessToken = sessionData.session?.access_token;
-      if (sessionError || !accessToken) throw new Error('Checkout session unavailable. Refresh and try again.');
+      if (sessionError) throw new Error('Could not read checkout session. Please refresh and retry.');
+      let accessToken = sessionData.session?.access_token;
+      if (!accessToken) {
+        const { data: guestData, error: guestError } = await supabase.auth.signInAnonymously();
+        if (guestError || !guestData.session?.access_token) {
+          throw new Error(guestError?.message || 'Guest checkout session could not be created. Please sign in and retry.');
+        }
+        accessToken = guestData.session.access_token;
+      }
       const { data: created, error: createError } = await supabase.functions.invoke('create-payment', {
         body: {
           items: items.map((item) => ({ product_id: item.productId, quantity: item.quantity })),
