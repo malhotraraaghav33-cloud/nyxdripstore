@@ -112,7 +112,7 @@ export function ProductWheel3D({
   categoryLabel,
   onSelectProduct,
   autoRotate = false,
-  autoRotateSpeed = 8.5,
+  autoRotateSpeed = 4.5,
   openOnCardClick = false,
   variant = 'catalogue',
   eyebrow,
